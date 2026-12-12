@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.15)
 
-project(Dusty_Synth VERSION 0.0.1)
+project(Dusty_Synth VERSION 0.4.0)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+    set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "MinSizeRel" "RelWithDebInfo")
+endif()
 
 # Add JUCE from the system path
 # We assume standard installation path. If this fails, we might need to ask the user.
@@ -15,8 +20,9 @@ juce_add_plugin(Dusty_Synth
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     PLUGIN_MANUFACTURER_CODE Juce
     PLUGIN_CODE Dsty
-    FORMATS AU VST3
-    PRODUCT_NAME "Dusty Synth")
+    FORMATS Standalone AU VST3
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    PRODUCT_NAME "Cotton Cloud")
 
 juce_generate_juce_header(Dusty_Synth)
 
@@ -26,8 +32,15 @@ target_sources(Dusty_Synth
         Source/PluginProcessor.h
         Source/PluginEditor.cpp
         Source/PluginEditor.h
+        Source/DustyLookAndFeel.cpp
+        Source/DustyLookAndFeel.h
+        Source/WaveSelector.cpp
+        Source/WaveSelector.h
+        Source/PresetManager.cpp
+        Source/PresetManager.h
         Source/SynthVoice.cpp
         Source/SynthVoice.h
+        Source/MixModulation.h
         Source/SynthSound.h)
 
 target_compile_definitions(Dusty_Synth

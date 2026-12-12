@@ -10,9 +10,13 @@
 
 #pragma once
 
+#include "MixModulation.h"
+#include "PresetManager.h"
 #include "SynthSound.h"
 #include "SynthVoice.h"
 #include <JuceHeader.h>
+
+#include <atomic>
 
 class DustySynthAudioProcessor : public juce::AudioProcessor {
 public:
@@ -48,9 +52,16 @@ public:
   void setStateInformation(const void *data, int sizeInBytes) override;
 
   juce::AudioProcessorValueTreeState apvts;
+  PresetManager presetManager;
+
+  /** The crossfade position currently being played. The editor uses this to
+      draw the moving tick on the MIX slider. */
+  float getLiveMix() const { return liveMix.load(std::memory_order_relaxed); }
 
 private:
   juce::Synthesiser synth;
+  dusty::MixModulator mixModulator;
+  std::atomic<float> liveMix{0.5f};
 
   juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
