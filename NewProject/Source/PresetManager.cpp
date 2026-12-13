@@ -9,64 +9,627 @@
 #include "PresetManager.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
-const char *const parameterIds[] = {
-    "WAVE_A",           "WAVE_B",           "ATTACK",
-    "DECAY",            "SUSTAIN",          "RELEASE",
-    "CUTOFF",           "RESONANCE",        "OVERTONE",
-    "OVERTONE_BRIGHT",  "OVERTONE_BALANCE", "OVERTONE_COUNT",
-    "NOISE",            "ATTACK_B",         "DECAY_B",
-    "SUSTAIN_B",        "RELEASE_B",        "CUTOFF_B",
-    "RESONANCE_B",      "OVERTONE_B",       "OVERTONE_BRIGHT_B",
-    "OVERTONE_BALANCE_B", "OVERTONE_COUNT_B", "NOISE_B",
-    "MIX",              "MIX_DEPTH",       "MIX_RATE",
-    "MIX_RANDOM",       "VEL_AMP",         "VEL_FILTER", "TIDE"};
+struct FactoryPreset {
+  const char *group; // menu section; empty for no header
+  const char *name;
+  std::vector<std::pair<const char *, float>> values;
+};
 
-static_assert(sizeof(parameterIds) / sizeof(parameterIds[0]) == 31,
-              "parameter list must match PresetManager::numParameters");
+// Plain parameter values by ID. Parameters left out use their defaults.
+// MIX_RATE is an index into dusty::mixRates().
+const std::vector<FactoryPreset> &factoryPresets() {
+  static const std::vector<FactoryPreset> presets = {
+    {"", "INIT", {}},
+    {"DRONES", "SUBTERRANEAN",
+     {
+       {"WAVE_A", 0.0f}, {"ATTACK", 4.0f}, {"DECAY", 2.0f}, {"SUSTAIN", 1.0f},
+       {"RELEASE", 5.0f}, {"CUTOFF", 520.0f}, {"RESONANCE", 0.15f},
+       {"OVERTONE", 0.2f}, {"OVERTONE_BRIGHT", 0.15f}, {"OVERTONE_COUNT", 3.0f},
+       {"NOISE", 0.04f}, {"FILTER_ENV", 0.25f}, {"PAN", -0.3f}, {"WAVE_B", 1.0f},
+       {"ATTACK_B", 4.0f}, {"DECAY_B", 2.0f}, {"SUSTAIN_B", 1.0f},
+       {"RELEASE_B", 5.0f}, {"CUTOFF_B", 420.0f}, {"RESONANCE_B", 0.12f},
+       {"OVERTONE_B", 0.15f}, {"OVERTONE_BRIGHT_B", 0.1f},
+       {"OVERTONE_COUNT_B", 3.0f}, {"NOISE_B", 0.04f}, {"TUNE_B", -12.0f},
+       {"FINE_B", 6.0f}, {"FILTER_ENV_B", 0.25f}, {"PAN_B", 0.3f}, {"MIX", 0.5f},
+       {"MIX_DEPTH", 0.35f}, {"MIX_RATE", 0.0f}, {"MIX_RANDOM", 0.3f},
+       {"TIDE", 0.4f}, {"VEL_AMP", 0.2f}, {"VEL_FILTER", 0.2f},
+     }},
+    {"DRONES", "FIFTH DRONE",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 3.5f}, {"DECAY", 2.0f}, {"SUSTAIN", 1.0f},
+       {"RELEASE", 5.0f}, {"CUTOFF", 700.0f}, {"RESONANCE", 0.2f},
+       {"OVERTONE", 0.2f}, {"OVERTONE_BRIGHT", 0.25f},
+       {"OVERTONE_BALANCE", 0.35f}, {"NOISE", 0.03f}, {"FINE", 5.0f},
+       {"FILTER_ENV", 0.3f}, {"PAN", -0.5f}, {"WAVE_B", 2.0f},
+       {"ATTACK_B", 3.5f}, {"DECAY_B", 2.0f}, {"SUSTAIN_B", 1.0f},
+       {"RELEASE_B", 5.0f}, {"CUTOFF_B", 650.0f}, {"RESONANCE_B", 0.2f},
+       {"OVERTONE_B", 0.2f}, {"OVERTONE_BRIGHT_B", 0.25f},
+       {"OVERTONE_BALANCE_B", 0.35f}, {"NOISE_B", 0.03f}, {"TUNE_B", 7.0f},
+       {"FINE_B", -6.0f}, {"FILTER_ENV_B", 0.3f}, {"PAN_B", 0.5f}, {"MIX", 0.5f},
+       {"MIX_DEPTH", 0.45f}, {"MIX_RATE", 1.0f}, {"MIX_RANDOM", 0.35f},
+       {"TIDE", 0.5f}, {"VEL_AMP", 0.2f}, {"VEL_FILTER", 0.2f},
+     }},
+    {"DRONES", "HOLLOW TONE",
+     {
+       {"WAVE_A", 6.0f}, {"ATTACK", 3.0f}, {"DECAY", 1.5f}, {"SUSTAIN", 1.0f},
+       {"RELEASE", 4.5f}, {"CUTOFF", 900.0f}, {"RESONANCE", 0.25f},
+       {"OVERTONE", 0.3f}, {"OVERTONE_BALANCE", 0.8f}, {"OVERTONE_COUNT", 4.0f},
+       {"KEY_TRACK", 0.3f}, {"PAN", -0.4f}, {"WAVE_B", 5.0f}, {"ATTACK_B", 3.4f},
+       {"DECAY_B", 1.5f}, {"SUSTAIN_B", 1.0f}, {"RELEASE_B", 4.5f},
+       {"CUTOFF_B", 1100.0f}, {"RESONANCE_B", 0.2f}, {"OVERTONE_B", 0.3f},
+       {"OVERTONE_BALANCE_B", 0.8f}, {"OVERTONE_COUNT_B", 4.0f},
+       {"TUNE_B", 12.0f}, {"FINE_B", 8.0f}, {"KEY_TRACK_B", 0.3f},
+       {"PAN_B", 0.4f}, {"MIX", 0.4f}, {"MIX_DEPTH", 0.3f}, {"MIX_RATE", 1.0f},
+       {"MIX_RANDOM", 0.25f}, {"TIDE", 0.3f}, {"VEL_AMP", 0.25f},
+       {"VEL_FILTER", 0.2f},
+     }},
+    {"DRONES", "SYNC HORIZON",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 3.0f}, {"DECAY", 2.0f}, {"SUSTAIN", 1.0f},
+       {"RELEASE", 5.0f}, {"CUTOFF", 700.0f}, {"RESONANCE", 0.2f},
+       {"NOISE", 0.03f}, {"PAN", -0.45f}, {"WAVE_B", 2.0f}, {"ATTACK_B", 3.5f},
+       {"DECAY_B", 2.0f}, {"SUSTAIN_B", 1.0f}, {"RELEASE_B", 5.0f},
+       {"CUTOFF_B", 1500.0f}, {"RESONANCE_B", 0.2f}, {"NOISE_B", 0.03f},
+       {"TUNE_B", 7.0f}, {"FINE_B", 3.0f}, {"PAN_B", 0.45f}, {"MIX", 0.55f},
+       {"MIX_DEPTH", 0.3f}, {"MIX_RATE", 0.0f}, {"MIX_RANDOM", 0.4f},
+       {"TIDE", 0.3f}, {"TIDE_PITCH", 4.0f}, {"SYNC", 1.0f}, {"VEL_AMP", 0.2f},
+       {"VEL_FILTER", 0.2f},
+     }},
+    {"DRONES", "TIDAL BREATH",
+     {
+       {"WAVE_A", 1.0f}, {"ATTACK", 3.5f}, {"DECAY", 2.0f}, {"SUSTAIN", 1.0f},
+       {"RELEASE", 5.0f}, {"CUTOFF", 600.0f}, {"RESONANCE", 0.2f},
+       {"OVERTONE", 0.5f}, {"OVERTONE_BRIGHT", 0.5f}, {"OVERTONE_COUNT", 6.0f},
+       {"NOISE", 0.06f}, {"PAN", -0.35f}, {"WAVE_B", 2.0f}, {"ATTACK_B", 3.8f},
+       {"DECAY_B", 2.0f}, {"SUSTAIN_B", 1.0f}, {"RELEASE_B", 5.0f},
+       {"CUTOFF_B", 500.0f}, {"RESONANCE_B", 0.2f}, {"OVERTONE_B", 0.3f},
+       {"OVERTONE_BRIGHT_B", 0.4f}, {"NOISE_B", 0.05f}, {"TUNE_B", 12.0f},
+       {"PAN_B", 0.35f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.15f}, {"MIX_RATE", 1.0f},
+       {"MIX_RANDOM", 0.2f}, {"TIDE", 0.8f}, {"TIDE_PITCH", 0.2f},
+       {"VEL_AMP", 0.2f}, {"VEL_FILTER", 0.2f},
+     }},
+    {"PADS", "VELVET NEBULA",
+     {
+       {"WAVE_A", 1.0f}, {"ATTACK", 2.8f}, {"DECAY", 2.4f}, {"SUSTAIN", 0.8f},
+       {"RELEASE", 4.5f}, {"CUTOFF", 1600.0f}, {"RESONANCE", 0.18f},
+       {"OVERTONE", 0.2f}, {"OVERTONE_BRIGHT", 0.25f},
+       {"OVERTONE_BALANCE", 0.42f}, {"OVERTONE_COUNT", 5.0f}, {"NOISE", 0.015f},
+       {"PAN", -0.3f}, {"ATTACK_B", 3.8f}, {"DECAY_B", 2.0f},
+       {"SUSTAIN_B", 0.75f}, {"RELEASE_B", 5.0f}, {"CUTOFF_B", 800.0f},
+       {"RESONANCE_B", 0.12f}, {"OVERTONE_B", 0.12f},
+       {"OVERTONE_BRIGHT_B", 0.2f}, {"OVERTONE_BALANCE_B", 0.58f},
+       {"OVERTONE_COUNT_B", 4.0f}, {"NOISE_B", 0.02f}, {"PAN_B", 0.3f},
+       {"MIX_DEPTH", 0.35f}, {"MIX_RATE", 0.0f}, {"MIX_RANDOM", 0.25f},
+       {"TIDE", 0.35f}, {"VEL_AMP", 0.55f}, {"VEL_FILTER", 0.65f},
+     }},
+    {"PADS", "SLOW ORBIT",
+     {
+       {"WAVE_A", 0.0f}, {"ATTACK", 3.5f}, {"DECAY", 1.8f}, {"SUSTAIN", 0.88f},
+       {"RELEASE", 4.8f}, {"CUTOFF", 950.0f}, {"RESONANCE", 0.22f},
+       {"OVERTONE", 0.14f}, {"OVERTONE_BRIGHT", 0.3f},
+       {"OVERTONE_BALANCE", 0.55f}, {"OVERTONE_COUNT", 4.0f}, {"NOISE", 0.025f},
+       {"PAN", -0.6f}, {"WAVE_B", 2.0f}, {"ATTACK_B", 2.2f}, {"DECAY_B", 2.6f},
+       {"SUSTAIN_B", 0.72f}, {"RELEASE_B", 4.2f}, {"CUTOFF_B", 2400.0f},
+       {"RESONANCE_B", 0.16f}, {"OVERTONE_B", 0.24f},
+       {"OVERTONE_BRIGHT_B", 0.48f}, {"OVERTONE_BALANCE_B", 0.38f},
+       {"NOISE_B", 0.012f}, {"PAN_B", 0.6f}, {"MIX", 0.42f},
+       {"MIX_DEPTH", 0.28f}, {"MIX_RATE", 1.0f}, {"MIX_RANDOM", 0.38f},
+       {"TIDE", 0.55f}, {"VEL_AMP", 0.45f}, {"VEL_FILTER", 0.72f},
+     }},
+    {"PADS", "STRING WASH",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 0.9f}, {"DECAY", 0.8f}, {"SUSTAIN", 0.85f},
+       {"RELEASE", 1.8f}, {"CUTOFF", 2200.0f}, {"RESONANCE", 0.1f},
+       {"OVERTONE", 0.15f}, {"OVERTONE_BRIGHT", 0.3f}, {"NOISE", 0.02f},
+       {"FINE", -14.0f}, {"FILTER_ENV", 0.25f}, {"KEY_TRACK", 0.4f},
+       {"PAN", -0.5f}, {"WAVE_B", 2.0f}, {"ATTACK_B", 0.9f}, {"DECAY_B", 0.8f},
+       {"SUSTAIN_B", 0.85f}, {"RELEASE_B", 1.8f}, {"CUTOFF_B", 2200.0f},
+       {"RESONANCE_B", 0.1f}, {"OVERTONE_B", 0.15f}, {"OVERTONE_BRIGHT_B", 0.3f},
+       {"NOISE_B", 0.02f}, {"FINE_B", 14.0f}, {"FILTER_ENV_B", 0.25f},
+       {"KEY_TRACK_B", 0.4f}, {"PAN_B", 0.5f}, {"MIX", 0.5f},
+       {"MIX_DEPTH", 0.15f}, {"MIX_RATE", 1.0f}, {"MIX_RANDOM", 0.2f},
+       {"TIDE", 0.15f}, {"TIDE_PITCH", 0.2f}, {"VEL_AMP", 0.5f},
+       {"VEL_FILTER", 0.3f},
+     }},
+    {"PADS", "SOLINA DREAM",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 0.7f}, {"DECAY", 0.8f}, {"SUSTAIN", 0.9f},
+       {"RELEASE", 2.2f}, {"CUTOFF", 3200.0f}, {"RESONANCE", 0.08f},
+       {"OVERTONE", 0.2f}, {"OVERTONE_BRIGHT", 0.4f}, {"FINE", -11.0f},
+       {"KEY_TRACK", 0.3f}, {"PAN", -0.4f}, {"WAVE_B", 2.0f}, {"ATTACK_B", 0.7f},
+       {"DECAY_B", 0.8f}, {"SUSTAIN_B", 0.9f}, {"RELEASE_B", 2.2f},
+       {"CUTOFF_B", 3300.0f}, {"RESONANCE_B", 0.08f}, {"OVERTONE_B", 0.2f},
+       {"OVERTONE_BRIGHT_B", 0.4f}, {"FINE_B", 11.0f}, {"KEY_TRACK_B", 0.3f},
+       {"PAN_B", 0.4f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.12f}, {"MIX_RATE", 5.0f},
+       {"MIX_RANDOM", 0.15f}, {"TIDE", 0.1f}, {"TIDE_PITCH", 0.12f},
+       {"DRIVE", 0.08f}, {"VEL_AMP", 0.4f}, {"VEL_FILTER", 0.25f},
+     }},
+    {"PADS", "GLASS CHOIR",
+     {
+       {"WAVE_A", 1.0f}, {"ATTACK", 1.6f}, {"DECAY", 1.0f}, {"SUSTAIN", 0.85f},
+       {"RELEASE", 3.2f}, {"CUTOFF", 3000.0f}, {"RESONANCE", 0.1f},
+       {"OVERTONE", 0.55f}, {"OVERTONE_BRIGHT", 0.6f},
+       {"OVERTONE_BALANCE", 0.7f}, {"OVERTONE_COUNT", 5.0f}, {"PAN", -0.3f},
+       {"WAVE_B", 0.0f}, {"ATTACK_B", 1.9f}, {"DECAY_B", 1.0f},
+       {"SUSTAIN_B", 0.8f}, {"RELEASE_B", 3.6f}, {"CUTOFF_B", 6000.0f},
+       {"OVERTONE_B", 0.3f}, {"OVERTONE_BRIGHT_B", 0.6f},
+       {"OVERTONE_BALANCE_B", 0.7f}, {"OVERTONE_COUNT_B", 4.0f},
+       {"TUNE_B", 12.0f}, {"PAN_B", 0.3f}, {"MIX", 0.55f}, {"MIX_DEPTH", 0.25f},
+       {"MIX_RATE", 2.0f}, {"MIX_RANDOM", 0.25f}, {"TIDE", 0.3f},
+       {"VEL_AMP", 0.4f}, {"VEL_FILTER", 0.3f},
+     }},
+    {"PADS", "SUNLIT FIELD",
+     {
+       {"WAVE_A", 1.0f}, {"ATTACK", 1.4f}, {"DECAY", 1.0f}, {"SUSTAIN", 0.85f},
+       {"RELEASE", 3.6f}, {"CUTOFF", 4200.0f}, {"RESONANCE", 0.08f},
+       {"OVERTONE", 0.4f}, {"OVERTONE_BRIGHT", 0.75f}, {"OVERTONE_COUNT", 6.0f},
+       {"PAN", -0.35f}, {"WAVE_B", 0.0f}, {"ATTACK_B", 1.7f}, {"DECAY_B", 1.0f},
+       {"SUSTAIN_B", 0.8f}, {"RELEASE_B", 3.8f}, {"CUTOFF_B", 5000.0f},
+       {"OVERTONE_B", 0.3f}, {"OVERTONE_BRIGHT_B", 0.7f}, {"TUNE_B", 7.0f},
+       {"PAN_B", 0.35f}, {"MIX", 0.45f}, {"MIX_DEPTH", 0.3f}, {"MIX_RATE", 2.0f},
+       {"MIX_RANDOM", 0.3f}, {"TIDE", 0.35f}, {"VEL_AMP", 0.4f},
+       {"VEL_FILTER", 0.25f},
+     }},
+    {"PADS", "OCEAN FLOOR",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 4.0f}, {"DECAY", 2.0f}, {"SUSTAIN", 0.9f},
+       {"RELEASE", 5.0f}, {"CUTOFF", 350.0f}, {"RESONANCE", 0.3f},
+       {"OVERTONE", 0.2f}, {"OVERTONE_BRIGHT", 0.2f}, {"NOISE", 0.08f},
+       {"FILTER_ENV", 0.7f}, {"PAN", -0.25f}, {"WAVE_B", 5.0f},
+       {"ATTACK_B", 4.5f}, {"DECAY_B", 2.0f}, {"SUSTAIN_B", 0.9f},
+       {"RELEASE_B", 5.0f}, {"CUTOFF_B", 300.0f}, {"RESONANCE_B", 0.3f},
+       {"NOISE_B", 0.06f}, {"TUNE_B", 12.0f}, {"FILTER_ENV_B", 0.7f},
+       {"PAN_B", 0.25f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.4f}, {"MIX_RATE", 0.0f},
+       {"MIX_RANDOM", 0.35f}, {"TIDE", 0.5f}, {"VEL_AMP", 0.2f},
+       {"VEL_FILTER", 0.2f},
+     }},
+    {"PADS", "TWIN MOONS",
+     {
+       {"WAVE_A", 1.0f}, {"ATTACK", 1.4f}, {"DECAY", 1.2f}, {"SUSTAIN", 0.9f},
+       {"RELEASE", 3.2f}, {"CUTOFF", 2600.0f}, {"RESONANCE", 0.12f},
+       {"OVERTONE", 0.25f}, {"OVERTONE_BRIGHT", 0.45f}, {"OVERTONE_COUNT", 5.0f},
+       {"KEY_TRACK", 0.3f}, {"PAN", -0.9f}, {"WAVE_B", 0.0f}, {"ATTACK_B", 1.8f},
+       {"DECAY_B", 1.2f}, {"SUSTAIN_B", 0.85f}, {"RELEASE_B", 3.6f},
+       {"CUTOFF_B", 6000.0f}, {"OVERTONE_B", 0.2f}, {"OVERTONE_BRIGHT_B", 0.5f},
+       {"TUNE_B", 12.0f}, {"FINE_B", 5.0f}, {"KEY_TRACK_B", 0.3f},
+       {"PAN_B", 0.9f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 1.0f},
+       {"MIX_RANDOM", 0.15f}, {"TIDE", 0.25f}, {"VEL_AMP", 0.4f},
+       {"VEL_FILTER", 0.3f},
+     }},
+    {"MOTION", "PULSE GARDEN",
+     {
+       {"WAVE_A", 1.0f}, {"ATTACK", 0.6f}, {"DECAY", 0.8f}, {"SUSTAIN", 0.9f},
+       {"RELEASE", 1.2f}, {"CUTOFF", 1400.0f}, {"RESONANCE", 0.15f},
+       {"OVERTONE", 0.2f}, {"OVERTONE_BRIGHT", 0.35f}, {"OVERTONE_COUNT", 4.0f},
+       {"KEY_TRACK", 0.3f}, {"PAN", -0.6f}, {"WAVE_B", 6.0f}, {"ATTACK_B", 0.6f},
+       {"DECAY_B", 0.8f}, {"SUSTAIN_B", 0.9f}, {"RELEASE_B", 1.2f},
+       {"CUTOFF_B", 3800.0f}, {"RESONANCE_B", 0.2f}, {"TUNE_B", 12.0f},
+       {"KEY_TRACK_B", 0.3f}, {"PAN_B", 0.6f}, {"MIX", 0.5f},
+       {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 4.0f}, {"MIX_RANDOM", 0.1f},
+       {"TIDE", 0.4f}, {"VEL_AMP", 0.5f}, {"VEL_FILTER", 0.4f},
+     }},
+    {"MOTION", "TRIPLET RAIN",
+     {
+       {"WAVE_A", 1.0f}, {"ATTACK", 0.01f}, {"DECAY", 0.9f}, {"SUSTAIN", 0.15f},
+       {"RELEASE", 1.4f}, {"CUTOFF", 3000.0f}, {"RESONANCE", 0.1f},
+       {"OVERTONE", 0.3f}, {"OVERTONE_BRIGHT", 0.6f}, {"FILTER_ENV", 0.3f},
+       {"KEY_TRACK", 0.5f}, {"PAN", -0.7f}, {"WAVE_B", 0.0f},
+       {"ATTACK_B", 0.01f}, {"DECAY_B", 0.7f}, {"SUSTAIN_B", 0.1f},
+       {"RELEASE_B", 1.2f}, {"CUTOFF_B", 7000.0f}, {"OVERTONE_B", 0.4f},
+       {"OVERTONE_BRIGHT_B", 0.8f}, {"TUNE_B", 19.0f}, {"KEY_TRACK_B", 0.5f},
+       {"PAN_B", 0.7f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 7.0f},
+       {"MIX_RANDOM", 0.1f}, {"TIDE", 0.3f}, {"VEL_AMP", 0.6f},
+       {"VEL_FILTER", 0.4f},
+     }},
+    {"MOTION", "BREATHING GATE",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 0.3f}, {"DECAY", 0.6f}, {"SUSTAIN", 0.9f},
+       {"RELEASE", 1.0f}, {"CUTOFF", 450.0f}, {"RESONANCE", 0.3f},
+       {"FINE", -6.0f}, {"KEY_TRACK", 0.5f}, {"PAN", -0.4f}, {"WAVE_B", 2.0f},
+       {"ATTACK_B", 0.3f}, {"DECAY_B", 0.6f}, {"SUSTAIN_B", 0.9f},
+       {"RELEASE_B", 1.0f}, {"CUTOFF_B", 3800.0f}, {"RESONANCE_B", 0.2f},
+       {"FINE_B", 6.0f}, {"KEY_TRACK_B", 0.5f}, {"PAN_B", 0.4f}, {"MIX", 0.5f},
+       {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 5.0f}, {"TIDE", 0.9f}, {"DRIVE", 0.15f},
+       {"VEL_AMP", 0.5f}, {"VEL_FILTER", 0.5f},
+     }},
+    {"MOTION", "SYNC SWEEP",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 0.4f}, {"DECAY", 0.8f}, {"SUSTAIN", 0.9f},
+       {"RELEASE", 1.4f}, {"CUTOFF", 1800.0f}, {"RESONANCE", 0.2f},
+       {"KEY_TRACK", 0.4f}, {"PAN", -0.3f}, {"WAVE_B", 2.0f}, {"ATTACK_B", 0.5f},
+       {"DECAY_B", 0.8f}, {"SUSTAIN_B", 0.9f}, {"RELEASE_B", 1.4f},
+       {"CUTOFF_B", 2600.0f}, {"RESONANCE_B", 0.25f}, {"TUNE_B", 7.0f},
+       {"KEY_TRACK_B", 0.4f}, {"PAN_B", 0.3f}, {"MIX", 0.65f},
+       {"MIX_DEPTH", 0.15f}, {"MIX_RATE", 2.0f}, {"MIX_RANDOM", 0.2f},
+       {"TIDE", 0.2f}, {"TIDE_PITCH", 7.0f}, {"SYNC", 1.0f}, {"DRIVE", 0.1f},
+       {"VEL_AMP", 0.5f}, {"VEL_FILTER", 0.4f},
+     }},
+    {"MOTION", "WARBLE PAD",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 0.8f}, {"DECAY", 1.0f}, {"SUSTAIN", 0.85f},
+       {"RELEASE", 2.0f}, {"CUTOFF", 1100.0f}, {"RESONANCE", 0.15f},
+       {"OVERTONE", 0.1f}, {"NOISE", 0.05f}, {"FINE", -7.0f}, {"PAN", -0.5f},
+       {"WAVE_B", 1.0f}, {"ATTACK_B", 0.9f}, {"DECAY_B", 1.0f},
+       {"SUSTAIN_B", 0.85f}, {"RELEASE_B", 2.2f}, {"CUTOFF_B", 1500.0f},
+       {"RESONANCE_B", 0.15f}, {"NOISE_B", 0.05f}, {"FINE_B", 7.0f},
+       {"PAN_B", 0.5f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.12f}, {"MIX_RATE", 5.0f},
+       {"MIX_RANDOM", 0.5f}, {"TIDE", 0.15f}, {"TIDE_PITCH", 0.3f},
+       {"DRIVE", 0.1f}, {"VEL_AMP", 0.4f}, {"VEL_FILTER", 0.3f},
+     }},
+    {"MOTION", "SCATTER",
+     {
+       {"WAVE_A", 4.0f}, {"ATTACK", 0.05f}, {"DECAY", 0.5f}, {"SUSTAIN", 0.7f},
+       {"RELEASE", 1.2f}, {"CUTOFF", 1600.0f}, {"RESONANCE", 0.3f},
+       {"FILTER_ENV", 0.3f}, {"KEY_TRACK", 0.5f}, {"PAN", -0.9f},
+       {"WAVE_B", 5.0f}, {"ATTACK_B", 0.05f}, {"DECAY_B", 0.5f},
+       {"SUSTAIN_B", 0.7f}, {"RELEASE_B", 1.2f}, {"CUTOFF_B", 2800.0f},
+       {"RESONANCE_B", 0.25f}, {"TUNE_B", 12.0f}, {"FINE_B", 4.0f},
+       {"FILTER_ENV_B", 0.3f}, {"KEY_TRACK_B", 0.5f}, {"PAN_B", 0.9f},
+       {"MIX", 0.5f}, {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 6.0f},
+       {"MIX_RANDOM", 1.0f}, {"TIDE", 0.6f}, {"DRIVE", 0.15f}, {"VEL_AMP", 0.6f},
+       {"VEL_FILTER", 0.5f},
+     }},
+    {"MOTION", "HEARTBEAT",
+     {
+       {"WAVE_A", 0.0f}, {"ATTACK", 0.3f}, {"DECAY", 0.8f}, {"SUSTAIN", 1.0f},
+       {"RELEASE", 1.5f}, {"CUTOFF", 380.0f}, {"RESONANCE", 0.2f},
+       {"OVERTONE", 0.25f}, {"OVERTONE_BRIGHT", 0.2f}, {"OVERTONE_COUNT", 3.0f},
+       {"KEY_TRACK", 0.3f}, {"PAN", -0.2f}, {"WAVE_B", 1.0f}, {"ATTACK_B", 0.3f},
+       {"DECAY_B", 0.8f}, {"SUSTAIN_B", 1.0f}, {"RELEASE_B", 1.5f},
+       {"CUTOFF_B", 1400.0f}, {"RESONANCE_B", 0.2f}, {"FINE_B", 6.0f},
+       {"KEY_TRACK_B", 0.3f}, {"PAN_B", 0.2f}, {"MIX", 0.5f},
+       {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 4.0f}, {"MIX_RANDOM", 0.05f},
+       {"TIDE", 0.7f}, {"DRIVE", 0.1f}, {"VEL_AMP", 0.5f}, {"VEL_FILTER", 0.3f},
+     }},
+    {"TEXTURES", "TAPE GHOSTS",
+     {
+       {"WAVE_A", 0.0f}, {"ATTACK", 2.5f}, {"DECAY", 1.5f}, {"SUSTAIN", 1.0f},
+       {"RELEASE", 4.0f}, {"CUTOFF", 2400.0f}, {"RESONANCE", 0.3f},
+       {"OVERTONE", 0.4f}, {"OVERTONE_BALANCE", 0.85f}, {"OVERTONE_COUNT", 5.0f},
+       {"NOISE", 0.4f}, {"PAN", -0.5f}, {"WAVE_B", 1.0f}, {"ATTACK_B", 3.0f},
+       {"DECAY_B", 1.5f}, {"SUSTAIN_B", 1.0f}, {"RELEASE_B", 4.5f},
+       {"CUTOFF_B", 3000.0f}, {"RESONANCE_B", 0.3f}, {"OVERTONE_B", 0.3f},
+       {"NOISE_B", 0.35f}, {"TUNE_B", 12.0f}, {"PAN_B", 0.5f}, {"MIX", 0.5f},
+       {"MIX_DEPTH", 0.4f}, {"MIX_RATE", 3.0f}, {"MIX_RANDOM", 0.6f},
+       {"TIDE", 0.5f}, {"TIDE_PITCH", 0.4f}, {"VEL_AMP", 0.3f},
+       {"VEL_FILTER", 0.2f},
+     }},
+    {"TEXTURES", "GHOST BELLS",
+     {
+       {"WAVE_A", 0.0f}, {"ATTACK", 0.01f}, {"DECAY", 2.5f}, {"SUSTAIN", 0.0f},
+       {"RELEASE", 3.0f}, {"CUTOFF", 7000.0f}, {"RESONANCE", 0.05f},
+       {"OVERTONE", 0.6f}, {"OVERTONE_BRIGHT", 0.8f}, {"OVERTONE_COUNT", 6.0f},
+       {"PAN", -0.7f}, {"WAVE_B", 0.0f}, {"ATTACK_B", 0.01f}, {"DECAY_B", 1.8f},
+       {"SUSTAIN_B", 0.0f}, {"RELEASE_B", 2.5f}, {"CUTOFF_B", 8000.0f},
+       {"OVERTONE_B", 0.4f}, {"OVERTONE_BRIGHT_B", 0.8f},
+       {"OVERTONE_COUNT_B", 6.0f}, {"TUNE_B", 19.0f}, {"PAN_B", 0.7f},
+       {"MIX", 0.5f}, {"MIX_DEPTH", 0.35f}, {"MIX_RATE", 4.0f},
+       {"MIX_RANDOM", 0.5f}, {"TIDE", 0.3f}, {"VEL_FILTER", 0.4f},
+     }},
+    {"TEXTURES", "STATIC RAIN",
+     {
+       {"WAVE_A", 6.0f}, {"ATTACK", 1.5f}, {"DECAY", 1.0f}, {"SUSTAIN", 0.8f},
+       {"RELEASE", 2.5f}, {"CUTOFF", 3500.0f}, {"RESONANCE", 0.5f},
+       {"OVERTONE", 0.1f}, {"NOISE", 0.6f}, {"FILTER_ENV", -0.3f},
+       {"PAN", -0.6f}, {"WAVE_B", 0.0f}, {"ATTACK_B", 1.8f}, {"DECAY_B", 1.0f},
+       {"SUSTAIN_B", 0.8f}, {"RELEASE_B", 2.8f}, {"CUTOFF_B", 4500.0f},
+       {"RESONANCE_B", 0.4f}, {"NOISE_B", 0.5f}, {"TUNE_B", 12.0f},
+       {"FILTER_ENV_B", -0.3f}, {"PAN_B", 0.6f}, {"MIX", 0.5f},
+       {"MIX_DEPTH", 0.3f}, {"MIX_RATE", 5.0f}, {"MIX_RANDOM", 0.7f},
+       {"TIDE", 0.4f}, {"VEL_AMP", 0.4f},
+     }},
+    {"BASS", "DUSTY BASS",
+     {
+       {"ATTACK", 0.01f}, {"DECAY", 0.28f}, {"SUSTAIN", 0.55f},
+       {"RELEASE", 0.14f}, {"CUTOFF", 420.0f}, {"RESONANCE", 0.35f},
+       {"OVERTONE", 0.25f}, {"OVERTONE_BRIGHT", 0.35f}, {"OVERTONE_COUNT", 5.0f},
+       {"NOISE", 0.08f}, {"WAVE_B", 3.0f}, {"ATTACK_B", 0.01f},
+       {"DECAY_B", 0.22f}, {"SUSTAIN_B", 0.4f}, {"RELEASE_B", 0.12f},
+       {"CUTOFF_B", 300.0f}, {"RESONANCE_B", 0.25f}, {"OVERTONE_B", 0.12f},
+       {"OVERTONE_BRIGHT_B", 0.4f}, {"OVERTONE_COUNT_B", 4.0f},
+       {"NOISE_B", 0.05f}, {"MIX", 0.32f},
+     }},
+    {"BASS", "ACID LINE",
+     {
+       {"ATTACK", 0.01f}, {"DECAY", 0.16f}, {"SUSTAIN", 0.18f},
+       {"RELEASE", 0.12f}, {"CUTOFF", 380.0f}, {"RESONANCE", 0.72f},
+       {"OVERTONE", 0.3f}, {"OVERTONE_BRIGHT", 0.65f}, {"NOISE", 0.03f},
+       {"WAVE_B", 3.0f}, {"ATTACK_B", 0.01f}, {"DECAY_B", 0.12f},
+       {"SUSTAIN_B", 0.0f}, {"RELEASE_B", 0.1f}, {"CUTOFF_B", 700.0f},
+       {"RESONANCE_B", 0.5f}, {"OVERTONE_B", 0.12f}, {"OVERTONE_COUNT_B", 4.0f},
+       {"NOISE_B", 0.02f}, {"MIX", 0.25f}, {"VOICE_MODE", 1.0f},
+       {"GLIDE", 0.06f}, {"DRIVE", 0.3f},
+     }},
+    {"BASS", "FUNK BASS",
+     {
+       {"WAVE_A", 4.0f}, {"ATTACK", 0.01f}, {"DECAY", 0.18f}, {"SUSTAIN", 0.15f},
+       {"RELEASE", 0.1f}, {"CUTOFF", 320.0f}, {"RESONANCE", 0.5f},
+       {"FILTER_ENV", 0.9f}, {"KEY_TRACK", 0.3f}, {"WAVE_B", 3.0f},
+       {"ATTACK_B", 0.01f}, {"DECAY_B", 0.2f}, {"SUSTAIN_B", 0.2f},
+       {"RELEASE_B", 0.1f}, {"CUTOFF_B", 260.0f}, {"RESONANCE_B", 0.3f},
+       {"TUNE_B", -12.0f}, {"FILTER_ENV_B", 0.7f}, {"MIX", 0.3f},
+       {"VOICE_MODE", 1.0f}, {"DRIVE", 0.25f}, {"VEL_AMP", 0.7f},
+       {"VEL_FILTER", 0.6f},
+     }},
+    {"BASS", "WOBBLE BASS",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 0.01f}, {"DECAY", 0.3f}, {"SUSTAIN", 0.8f},
+       {"RELEASE", 0.15f}, {"CUTOFF", 260.0f}, {"RESONANCE", 0.4f},
+       {"KEY_TRACK", 0.3f}, {"WAVE_B", 3.0f}, {"ATTACK_B", 0.01f},
+       {"DECAY_B", 0.3f}, {"SUSTAIN_B", 0.8f}, {"RELEASE_B", 0.15f},
+       {"CUTOFF_B", 1800.0f}, {"RESONANCE_B", 0.45f}, {"TUNE_B", -12.0f},
+       {"KEY_TRACK_B", 0.3f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.5f},
+       {"MIX_RATE", 5.0f}, {"TIDE", 1.0f}, {"VOICE_MODE", 1.0f},
+       {"GLIDE", 0.05f}, {"DRIVE", 0.35f}, {"VEL_AMP", 0.6f},
+       {"VEL_FILTER", 0.3f},
+     }},
+    {"BASS", "SYNC GROWL",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 0.01f}, {"DECAY", 0.4f}, {"SUSTAIN", 0.7f},
+       {"RELEASE", 0.12f}, {"CUTOFF", 600.0f}, {"RESONANCE", 0.3f},
+       {"FILTER_ENV", 0.4f}, {"KEY_TRACK", 0.3f}, {"WAVE_B", 2.0f},
+       {"ATTACK_B", 0.01f}, {"DECAY_B", 0.4f}, {"SUSTAIN_B", 0.7f},
+       {"RELEASE_B", 0.12f}, {"CUTOFF_B", 1200.0f}, {"RESONANCE_B", 0.3f},
+       {"TUNE_B", 5.0f}, {"FILTER_ENV_B", 0.5f}, {"KEY_TRACK_B", 0.3f},
+       {"MIX", 0.6f}, {"MIX_DEPTH", 0.2f}, {"MIX_RATE", 4.0f},
+       {"MIX_RANDOM", 0.15f}, {"TIDE", 0.3f}, {"TIDE_PITCH", 5.0f},
+       {"SYNC", 1.0f}, {"VOICE_MODE", 1.0f}, {"GLIDE", 0.04f}, {"DRIVE", 0.35f},
+       {"VEL_AMP", 0.7f}, {"VEL_FILTER", 0.4f},
+     }},
+    {"BASS", "ABYSS",
+     {
+       {"WAVE_A", 0.0f}, {"ATTACK", 0.6f}, {"DECAY", 1.0f}, {"SUSTAIN", 1.0f},
+       {"RELEASE", 2.5f}, {"CUTOFF", 220.0f}, {"OVERTONE", 0.15f},
+       {"OVERTONE_BRIGHT", 0.1f}, {"OVERTONE_COUNT", 3.0f}, {"NOISE", 0.03f},
+       {"KEY_TRACK", 0.3f}, {"WAVE_B", 1.0f}, {"ATTACK_B", 0.8f},
+       {"DECAY_B", 1.0f}, {"SUSTAIN_B", 1.0f}, {"RELEASE_B", 3.0f},
+       {"CUTOFF_B", 200.0f}, {"TUNE_B", -12.0f}, {"KEY_TRACK_B", 0.3f},
+       {"MIX", 0.45f}, {"MIX_DEPTH", 0.2f}, {"MIX_RATE", 1.0f}, {"TIDE", 0.3f},
+       {"DRIVE", 0.08f}, {"VEL_AMP", 0.4f}, {"VEL_FILTER", 0.2f},
+     }},
+    {"KEYS", "GLASS BELL",
+     {
+       {"WAVE_A", 0.0f}, {"ATTACK", 0.01f}, {"DECAY", 1.2f}, {"SUSTAIN", 0.0f},
+       {"RELEASE", 1.7f}, {"CUTOFF", 6500.0f}, {"RESONANCE", 0.08f},
+       {"OVERTONE", 0.45f}, {"OVERTONE_BRIGHT", 0.8f}, {"NOISE", 0.02f},
+       {"PAN", -0.4f}, {"WAVE_B", 1.0f}, {"ATTACK_B", 0.01f}, {"DECAY_B", 0.9f},
+       {"SUSTAIN_B", 0.0f}, {"RELEASE_B", 1.3f}, {"CUTOFF_B", 4200.0f},
+       {"RESONANCE_B", 0.14f}, {"OVERTONE_B", 0.3f}, {"OVERTONE_BRIGHT_B", 0.7f},
+       {"NOISE_B", 0.02f}, {"PAN_B", 0.4f}, {"MIX", 0.45f}, {"MIX_DEPTH", 0.2f},
+       {"MIX_RATE", 4.0f},
+     }},
+    {"KEYS", "CLAV FUNK",
+     {
+       {"WAVE_A", 6.0f}, {"ATTACK", 0.01f}, {"DECAY", 0.28f}, {"SUSTAIN", 0.1f},
+       {"RELEASE", 0.12f}, {"CUTOFF", 1800.0f}, {"RESONANCE", 0.4f},
+       {"FILTER_ENV", 0.7f}, {"KEY_TRACK", 0.6f}, {"PAN", -0.2f},
+       {"WAVE_B", 4.0f}, {"ATTACK_B", 0.01f}, {"DECAY_B", 0.15f},
+       {"SUSTAIN_B", 0.0f}, {"RELEASE_B", 0.1f}, {"CUTOFF_B", 2200.0f},
+       {"RESONANCE_B", 0.3f}, {"TUNE_B", 12.0f}, {"FILTER_ENV_B", 0.5f},
+       {"KEY_TRACK_B", 0.6f}, {"PAN_B", 0.2f}, {"MIX", 0.3f}, {"DRIVE", 0.1f},
+       {"VEL_AMP", 0.8f}, {"VEL_FILTER", 0.7f},
+     }},
+    {"KEYS", "WARM KEYS",
+     {
+       {"WAVE_A", 1.0f}, {"ATTACK", 0.01f}, {"DECAY", 1.1f}, {"SUSTAIN", 0.3f},
+       {"RELEASE", 0.7f}, {"CUTOFF", 3200.0f}, {"RESONANCE", 0.1f},
+       {"OVERTONE", 0.3f}, {"OVERTONE_BRIGHT", 0.5f}, {"OVERTONE_BALANCE", 0.6f},
+       {"OVERTONE_COUNT", 4.0f}, {"FILTER_ENV", 0.3f}, {"KEY_TRACK", 0.5f},
+       {"PAN", -0.3f}, {"WAVE_B", 0.0f}, {"ATTACK_B", 0.01f}, {"DECAY_B", 0.9f},
+       {"SUSTAIN_B", 0.2f}, {"RELEASE_B", 0.6f}, {"CUTOFF_B", 5000.0f},
+       {"OVERTONE_B", 0.2f}, {"TUNE_B", 12.0f}, {"FINE_B", 4.0f},
+       {"PAN_B", 0.3f}, {"MIX", 0.35f}, {"MIX_DEPTH", 0.1f}, {"MIX_RATE", 3.0f},
+       {"TIDE_PITCH", 0.08f}, {"VEL_AMP", 0.7f}, {"VEL_FILTER", 0.5f},
+     }},
+    {"KEYS", "SOUL STAB",
+     {
+       {"WAVE_A", 3.0f}, {"ATTACK", 0.01f}, {"DECAY", 0.25f}, {"SUSTAIN", 0.6f},
+       {"RELEASE", 0.15f}, {"CUTOFF", 2600.0f}, {"RESONANCE", 0.2f},
+       {"OVERTONE", 0.2f}, {"OVERTONE_BALANCE", 0.8f}, {"FILTER_ENV", 0.4f},
+       {"KEY_TRACK", 0.5f}, {"PAN", -0.25f}, {"WAVE_B", 5.0f},
+       {"ATTACK_B", 0.01f}, {"DECAY_B", 0.25f}, {"SUSTAIN_B", 0.5f},
+       {"RELEASE_B", 0.15f}, {"CUTOFF_B", 2800.0f}, {"RESONANCE_B", 0.2f},
+       {"FINE_B", 9.0f}, {"PAN_B", 0.25f}, {"MIX", 0.45f}, {"DRIVE", 0.1f},
+       {"VEL_AMP", 0.7f}, {"VEL_FILTER", 0.6f},
+     }},
+    {"KEYS", "SHIMMER PLUCK",
+     {
+       {"WAVE_A", 1.0f}, {"ATTACK", 0.01f}, {"DECAY", 0.7f}, {"SUSTAIN", 0.0f},
+       {"RELEASE", 0.6f}, {"CUTOFF", 2600.0f}, {"RESONANCE", 0.15f},
+       {"OVERTONE", 0.25f}, {"OVERTONE_BRIGHT", 0.6f}, {"OVERTONE_COUNT", 5.0f},
+       {"FILTER_ENV", 0.5f}, {"KEY_TRACK", 0.6f}, {"PAN", -0.5f},
+       {"WAVE_B", 6.0f}, {"ATTACK_B", 0.01f}, {"DECAY_B", 0.5f},
+       {"SUSTAIN_B", 0.0f}, {"RELEASE_B", 0.5f}, {"CUTOFF_B", 4200.0f},
+       {"RESONANCE_B", 0.2f}, {"TUNE_B", 12.0f}, {"FINE_B", 6.0f},
+       {"FILTER_ENV_B", 0.4f}, {"KEY_TRACK_B", 0.6f}, {"PAN_B", 0.5f},
+       {"MIX", 0.4f}, {"MIX_DEPTH", 0.25f}, {"MIX_RATE", 4.0f},
+       {"MIX_RANDOM", 0.1f}, {"TIDE", 0.3f}, {"VEL_AMP", 0.7f},
+       {"VEL_FILTER", 0.6f},
+     }},
+    {"LEADS", "MINI LEAD",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 0.01f}, {"DECAY", 0.35f}, {"SUSTAIN", 0.6f},
+       {"RELEASE", 0.2f}, {"CUTOFF", 900.0f}, {"RESONANCE", 0.35f},
+       {"FILTER_ENV", 0.6f}, {"KEY_TRACK", 0.5f}, {"WAVE_B", 6.0f},
+       {"ATTACK_B", 0.01f}, {"DECAY_B", 0.35f}, {"SUSTAIN_B", 0.6f},
+       {"RELEASE_B", 0.2f}, {"CUTOFF_B", 1100.0f}, {"RESONANCE_B", 0.3f},
+       {"FINE_B", 7.0f}, {"FILTER_ENV_B", 0.5f}, {"KEY_TRACK_B", 0.5f},
+       {"MIX", 0.45f}, {"VOICE_MODE", 1.0f}, {"GLIDE", 0.08f}, {"DRIVE", 0.2f},
+     }},
+    {"LEADS", "SYNC LEAD",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 0.01f}, {"DECAY", 0.4f}, {"SUSTAIN", 0.6f},
+       {"RELEASE", 0.25f}, {"CUTOFF", 2800.0f}, {"RESONANCE", 0.25f},
+       {"FILTER_ENV", 0.4f}, {"KEY_TRACK", 0.5f}, {"PAN", -0.2f},
+       {"WAVE_B", 2.0f}, {"ATTACK_B", 0.01f}, {"DECAY_B", 0.4f},
+       {"SUSTAIN_B", 0.6f}, {"RELEASE_B", 0.25f}, {"CUTOFF_B", 3500.0f},
+       {"RESONANCE_B", 0.25f}, {"TUNE_B", 7.0f}, {"FILTER_ENV_B", 0.5f},
+       {"KEY_TRACK_B", 0.5f}, {"PAN_B", 0.2f}, {"MIX", 0.75f},
+       {"MIX_DEPTH", 0.25f}, {"MIX_RATE", 3.0f}, {"MIX_RANDOM", 0.1f},
+       {"TIDE_PITCH", 3.0f}, {"SYNC", 1.0f}, {"VOICE_MODE", 1.0f},
+       {"GLIDE", 0.03f}, {"DRIVE", 0.15f}, {"VEL_AMP", 0.6f},
+     }},
+    {"LEADS", "DREAM LEAD",
+     {
+       {"WAVE_A", 1.0f}, {"ATTACK", 0.25f}, {"DECAY", 0.6f}, {"SUSTAIN", 0.8f},
+       {"RELEASE", 1.4f}, {"CUTOFF", 3500.0f}, {"RESONANCE", 0.1f},
+       {"OVERTONE", 0.35f}, {"OVERTONE_BRIGHT", 0.6f}, {"FILTER_ENV", 0.2f},
+       {"KEY_TRACK", 0.6f}, {"PAN", -0.3f}, {"WAVE_B", 0.0f}, {"ATTACK_B", 0.3f},
+       {"DECAY_B", 0.6f}, {"SUSTAIN_B", 0.8f}, {"RELEASE_B", 1.6f},
+       {"CUTOFF_B", 6000.0f}, {"TUNE_B", 12.0f}, {"PAN_B", 0.3f}, {"MIX", 0.5f},
+       {"MIX_DEPTH", 0.2f}, {"MIX_RATE", 2.0f}, {"MIX_RANDOM", 0.25f},
+       {"TIDE", 0.3f}, {"TIDE_PITCH", 0.15f}, {"VOICE_MODE", 1.0f},
+       {"GLIDE", 0.1f}, {"VEL_AMP", 0.5f}, {"VEL_FILTER", 0.3f},
+     }},
+    {"LEADS", "REED LEAD",
+     {
+       {"WAVE_A", 5.0f}, {"ATTACK", 0.03f}, {"DECAY", 0.3f}, {"SUSTAIN", 0.6f},
+       {"RELEASE", 0.25f}, {"CUTOFF", 1600.0f}, {"RESONANCE", 0.3f},
+       {"FILTER_ENV", 0.45f}, {"KEY_TRACK", 0.6f}, {"PAN", -0.2f},
+       {"WAVE_B", 6.0f}, {"ATTACK_B", 0.03f}, {"DECAY_B", 0.3f},
+       {"SUSTAIN_B", 0.6f}, {"RELEASE_B", 0.25f}, {"CUTOFF_B", 2200.0f},
+       {"RESONANCE_B", 0.25f}, {"TUNE_B", 12.0f}, {"FILTER_ENV_B", 0.4f},
+       {"KEY_TRACK_B", 0.6f}, {"PAN_B", 0.2f}, {"MIX", 0.4f},
+       {"VOICE_MODE", 1.0f}, {"GLIDE", 0.06f}, {"VEL_AMP", 0.6f},
+       {"VEL_FILTER", 0.5f},
+     }},
+    {"LEADS", "SAW SOLO",
+     {
+       {"WAVE_A", 2.0f}, {"ATTACK", 0.02f}, {"DECAY", 0.3f}, {"SUSTAIN", 0.7f},
+       {"RELEASE", 0.4f}, {"CUTOFF", 2400.0f}, {"RESONANCE", 0.25f},
+       {"FINE", -8.0f}, {"FILTER_ENV", 0.5f}, {"KEY_TRACK", 0.7f},
+       {"PAN", -0.5f}, {"WAVE_B", 2.0f}, {"ATTACK_B", 0.02f}, {"DECAY_B", 0.3f},
+       {"SUSTAIN_B", 0.7f}, {"RELEASE_B", 0.4f}, {"CUTOFF_B", 2400.0f},
+       {"RESONANCE_B", 0.25f}, {"FINE_B", 8.0f}, {"FILTER_ENV_B", 0.5f},
+       {"KEY_TRACK_B", 0.7f}, {"PAN_B", 0.5f}, {"MIX", 0.5f},
+       {"MIX_DEPTH", 0.15f}, {"MIX_RATE", 5.0f}, {"MIX_RANDOM", 0.1f},
+       {"DRIVE", 0.15f}, {"VEL_AMP", 0.6f},
+     }},
+  };
+
+  return presets;
+}
+
+constexpr int maxPresetNameLength = 40;
+constexpr const char *presetFolderName = "Cotton Cloud";
+constexpr const char *legacyPresetFolderName = "Dusty Synth";
+
+bool hasPresetDirectoryOverride() {
+  return juce::SystemStats::getEnvironmentVariable("DUSTY_PRESET_DIR", {})
+      .isNotEmpty();
+}
+
+juce::File presetDirectoryFor(const char *folderName) {
+#if JUCE_MAC
+  return juce::File::getSpecialLocation(
+             juce::File::userApplicationDataDirectory)
+      .getChildFile("Application Support")
+      .getChildFile(folderName)
+      .getChildFile("Presets");
+#else
+  return juce::File::getSpecialLocation(
+             juce::File::userApplicationDataDirectory)
+      .getChildFile(folderName)
+      .getChildFile("Presets");
+#endif
+}
+
+/** Presets used to live in a "Dusty Synth" folder. Copy them across once so
+    existing users keep their sounds. The old folder is left untouched. */
+void migrateLegacyPresets() {
+  if (hasPresetDirectoryOverride())
+    return;
+
+  const auto legacy = presetDirectoryFor(legacyPresetFolderName);
+  const auto current = presetDirectoryFor(presetFolderName);
+
+  if (legacy.isDirectory() && !current.exists())
+    legacy.copyDirectoryTo(current);
+}
 
 } // namespace
 
 PresetManager::PresetManager(juce::AudioProcessorValueTreeState &stateToUse)
     : apvts(stateToUse) {
+  migrateLegacyPresets();
   rebuildList();
   setCurrent(0);
 }
 
 //==============================================================================
-int PresetManager::getNumPresets() const { return (int)presets.size(); }
+int PresetManager::getNumPresets() const {
+  const juce::ScopedLock lock(stateLock);
+  return (int)presets.size();
+}
+
+int PresetManager::getNumFactoryPresets() const {
+  const juce::ScopedLock lock(stateLock);
+  return (int)std::count_if(presets.begin(), presets.end(),
+                            [](const Entry &e) { return !e.isUser; });
+}
 
 juce::String PresetManager::getName(int index) const {
+  const juce::ScopedLock lock(stateLock);
+
   if (index < 0 || index >= (int)presets.size())
     return {};
   return presets[(size_t)index].name;
 }
 
+juce::String PresetManager::getGroup(int index) const {
+  const juce::ScopedLock lock(stateLock);
+
+  if (index < 0 || index >= (int)presets.size())
+    return {};
+  return presets[(size_t)index].group;
+}
+
 juce::String PresetManager::getCurrentName() const {
-  const juce::ScopedLock lock(nameLock);
+  const juce::ScopedLock lock(stateLock);
   return currentName;
 }
 
-int PresetManager::getCurrentIndex() const { return currentIndex; }
+int PresetManager::getCurrentIndex() const {
+  const juce::ScopedLock lock(stateLock);
+  return currentIndex;
+}
 
 bool PresetManager::currentIsUserPreset() const {
+  const juce::ScopedLock lock(stateLock);
   return currentIndex >= 0 && currentIndex < (int)presets.size() &&
          presets[(size_t)currentIndex].isUser;
 }
 
+void PresetManager::setPresetChangedCallback(
+    std::function<void()> newCallback) {
+  const juce::ScopedLock lock(callbackLock);
+  onPresetChanged = std::move(newCallback);
+}
+
 //==============================================================================
 void PresetManager::selectPreset(int index, bool shouldNotify) {
-  if (index < 0 || index >= (int)presets.size())
-    return;
+  Entry entry;
 
-  const auto &entry = presets[(size_t)index];
+  {
+    const juce::ScopedLock lock(stateLock);
 
-  if (entry.isUser)
-    applyUserPreset(entry.file);
-  else
+    if (index < 0 || index >= (int)presets.size())
+      return;
+
+    entry = presets[(size_t)index];
+  }
+
+  if (entry.isUser) {
+    // a missing or corrupt file leaves the current sound and name alone
+    if (!applyUserPreset(entry.file))
+      return;
+  } else {
     applyValues(entry.values);
+  }
 
   setCurrent(index);
 
@@ -75,19 +638,19 @@ void PresetManager::selectPreset(int index, bool shouldNotify) {
 }
 
 void PresetManager::next() {
-  if (presets.empty())
-    return;
+  const int size = getNumPresets();
 
-  const int size = (int)presets.size();
-  selectPreset(currentIndex < 0 ? 0 : (currentIndex + 1) % size);
+  if (size > 0)
+    selectPreset((getCurrentIndex() + 1) % size);
 }
 
 void PresetManager::previous() {
-  if (presets.empty())
-    return;
+  const int size = getNumPresets();
 
-  const int size = (int)presets.size();
-  selectPreset(currentIndex <= 0 ? size - 1 : currentIndex - 1);
+  if (size > 0) {
+    const int current = getCurrentIndex();
+    selectPreset(current <= 0 ? size - 1 : current - 1);
+  }
 }
 
 //==============================================================================
@@ -106,7 +669,9 @@ int PresetManager::saveUserPreset(const juce::String &requestedName) {
   while (clean.contains("  "))
     clean = clean.replace("  ", " ");
 
-  clean = clean.trimCharactersAtEnd(" .").toUpperCase();
+  clean = clean.substring(0, maxPresetNameLength)
+              .trimCharactersAtEnd(" .")
+              .toUpperCase();
 
   clean = makeUniqueName(clean);
 
@@ -116,9 +681,13 @@ int PresetManager::saveUserPreset(const juce::String &requestedName) {
   auto file = directory.getChildFile(clean + ".xml");
 
   // saving over an existing user preset of the same name overwrites it
-  for (const auto &entry : presets)
-    if (entry.isUser && entry.name.equalsIgnoreCase(clean))
-      file = entry.file;
+  {
+    const juce::ScopedLock lock(stateLock);
+
+    for (const auto &entry : presets)
+      if (entry.isUser && entry.name.equalsIgnoreCase(clean))
+        file = entry.file;
+  }
 
   auto state = apvts.copyState();
   state.setProperty("presetName", clean, nullptr);
@@ -153,18 +722,19 @@ PresetManager::makeUniqueName(const juce::String &requested) const {
   if (requested.isEmpty())
     return suggestUserName();
 
-  const int factoryEnd =
-      juce::jmin(numFactoryPresets, (int)presets.size());
+  const juce::ScopedLock lock(stateLock);
 
-  for (int i = 0; i < factoryEnd; ++i)
-    if (presets[(size_t)i].name.equalsIgnoreCase(requested)) {
-      // never shadow a factory preset: add a suffix instead
-      for (int suffix = 2; suffix < 1000; ++suffix) {
-        const auto candidate = requested + " " + juce::String(suffix);
-        if (indexOfName(candidate) < 0)
-          return candidate;
-      }
+  for (const auto &entry : presets) {
+    if (entry.isUser || !entry.name.equalsIgnoreCase(requested))
+      continue;
+
+    // never shadow a factory preset: add a suffix instead
+    for (int suffix = 2; suffix < 1000; ++suffix) {
+      const auto candidate = requested + " " + juce::String(suffix);
+      if (indexOfName(candidate) < 0)
+        return candidate;
     }
+  }
 
   return requested;
 }
@@ -174,14 +744,8 @@ void PresetManager::restoreFromStateName(const juce::String &name) {
   if (name.isEmpty())
     return;
 
-  const int index = indexOfName(name);
-
-  {
-    const juce::ScopedLock lock(nameLock);
-    currentName = name;
-  }
-
-  currentIndex = index;
+  // the parameters were restored by the host; only the label changes
+  setCurrent(indexOfName(name));
   notify();
 }
 
@@ -194,106 +758,30 @@ juce::File PresetManager::getUserPresetDirectory() {
   if (override.isNotEmpty())
     return juce::File(override);
 
-#if JUCE_MAC
-  return juce::File::getSpecialLocation(
-             juce::File::userApplicationDataDirectory)
-      .getChildFile("Application Support")
-      .getChildFile("Dusty Synth")
-      .getChildFile("Presets");
-#else
-  return juce::File::getSpecialLocation(
-             juce::File::userApplicationDataDirectory)
-      .getChildFile("Dusty Synth")
-      .getChildFile("Presets");
-#endif
+  return presetDirectoryFor(presetFolderName);
 }
 
 //==============================================================================
 void PresetManager::rebuildList() {
-  presets.clear();
+  std::vector<Entry> list;
 
-  static const char *const names[numFactoryPresets] = {
-      "INIT",         "DUSTY BASS",   "WARM PAD",     "GLASS BELL",
-      "ACID LINE",    "DUSTY KEYS",   "HOLLOW BRASS", "DEEP SPACE",
-      "PLASTIC LEAD", "SOFT SUB",     "BROKEN RADIO", "CHIME",
-      "VELVET NEBULA", "SLOW ORBIT", "ANALOG BLOOM", "FUNK MACHINE",
-      "DISCO SUNSET", "GOLDEN HOUR", "PHASED KEYS", "COSMIC TIDE"};
-
-  static const Values factoryValues[numFactoryPresets] = {
-      // waveA, waveB,
-      // A: attack decay sustain release, cutoff res, amount bright balance
-      //    count noise,
-      // B: attack decay sustain release, cutoff res, amount bright balance
-      //    count noise, mix, mix depth, mix rate, mix random,
-      //    velocity amp, velocity filter, tide depth
-      {2, 0, 0.10f, 0.10f, 1.00f, 0.40f, 2000, 0.10f, 0.00f, 0.50f, 0.50f,
-       6, 0.00f, 0.10f, 0.10f, 1.00f, 0.40f, 2000, 0.10f, 0.00f, 0.50f,
-       0.50f, 6, 0.00f, 0.50f}, // INIT
-      {2, 3, 0.01f, 0.28f, 0.55f, 0.14f, 420, 0.35f, 0.25f, 0.35f, 0.50f,
-       5, 0.08f, 0.01f, 0.22f, 0.40f, 0.12f, 300, 0.25f, 0.12f, 0.40f,
-       0.50f, 4, 0.05f, 0.32f}, // DUSTY BASS
-      {1, 0, 1.10f, 0.90f, 0.90f, 2.40f, 1400, 0.12f, 0.12f, 0.45f, 0.50f,
-       6, 0.04f, 1.50f, 1.10f, 0.85f, 2.90f, 900, 0.18f, 0.08f, 0.40f,
-       0.50f, 6, 0.03f, 0.50f, 0.20f, 2, 0.25f}, // WARM PAD
-      {0, 1, 0.01f, 1.20f, 0.00f, 1.70f, 6500, 0.08f, 0.45f, 0.80f, 0.50f,
-       6, 0.02f, 0.01f, 0.90f, 0.00f, 1.30f, 4200, 0.14f, 0.30f, 0.70f,
-       0.50f, 6, 0.02f, 0.45f}, // GLASS BELL
-      {2, 3, 0.01f, 0.16f, 0.18f, 0.12f, 380, 0.72f, 0.30f, 0.65f, 0.50f,
-       6, 0.03f, 0.01f, 0.12f, 0.00f, 0.10f, 700, 0.50f, 0.12f, 0.50f,
-       0.50f, 4, 0.02f, 0.25f}, // ACID LINE
-      {1, 2, 0.005f, 0.70f, 0.35f, 0.60f, 2800, 0.15f, 0.18f, 0.50f, 0.50f,
-       5, 0.10f, 0.01f, 0.90f, 0.25f, 0.70f, 1800, 0.20f, 0.10f, 0.45f,
-       0.50f, 5, 0.06f, 0.40f}, // DUSTY KEYS
-      {2, 2, 0.06f, 0.40f, 0.80f, 0.30f, 1600, 0.28f, 0.22f, 0.55f, 0.75f,
-       6, 0.05f, 0.09f, 0.50f, 0.75f, 0.35f, 1200, 0.22f, 0.16f, 0.50f,
-       0.70f, 6, 0.04f, 0.50f, 0.25f, 3, 0.20f}, // HOLLOW BRASS
-      {1, 0, 2.20f, 1.50f, 0.95f, 3.50f, 700, 0.40f, 0.08f, 0.30f, 0.50f,
-       4, 0.12f, 1.80f, 1.20f, 0.90f, 4.00f, 450, 0.30f, 0.06f, 0.35f,
-       0.50f, 4, 0.10f, 0.55f, 0.40f, 2, 0.45f}, // DEEP SPACE
-      {3, 2, 0.005f, 0.30f, 0.70f, 0.25f, 4200, 0.18f, 0.35f, 0.70f, 0.50f,
-       6, 0.02f, 0.008f, 0.35f, 0.60f, 0.30f, 3200, 0.22f, 0.22f, 0.60f,
-       0.50f, 5, 0.02f, 0.40f}, // PLASTIC LEAD
-      {0, 1, 0.02f, 0.20f, 0.90f, 0.50f, 380, 0.10f, 0.05f, 0.25f, 0.50f,
-       3, 0.03f, 0.02f, 0.25f, 0.70f, 0.60f, 260, 0.12f, 0.03f, 0.30f,
-       0.50f, 3, 0.02f, 0.30f}, // SOFT SUB
-      {3, 1, 0.01f, 0.35f, 0.50f, 0.40f, 1200, 0.60f, 0.55f, 0.75f, 0.80f,
-       6, 0.35f, 0.02f, 0.50f, 0.40f, 0.50f, 900, 0.45f, 0.35f, 0.65f,
-       0.75f, 5, 0.22f, 0.55f}, // BROKEN RADIO
-      {0, 1, 0.01f, 2.00f, 0.00f, 2.50f, 8000, 0.05f, 0.55f, 0.85f, 0.50f,
-       6, 0.02f, 0.01f, 1.60f, 0.00f, 2.00f, 6000, 0.10f, 0.45f, 0.80f,
-       0.50f, 6, 0.02f, 0.50f}, // CHIME
-      {1, 0, 2.80f, 2.40f, 0.80f, 4.50f, 1600, 0.18f, 0.20f, 0.25f, 0.42f,
-       5, 0.015f, 3.80f, 2.00f, 0.75f, 5.00f, 800, 0.12f, 0.12f, 0.20f,
-       0.58f, 4, 0.02f, 0.50f, 0.35f, 0, 0.25f, 0.55f, 0.65f, 0.35f}, // VELVET NEBULA
-      {0, 2, 3.50f, 1.80f, 0.88f, 4.80f, 950, 0.22f, 0.14f, 0.30f, 0.55f,
-       4, 0.025f, 2.20f, 2.60f, 0.72f, 4.20f, 2400, 0.16f, 0.24f, 0.48f,
-       0.38f, 6, 0.012f, 0.42f, 0.28f, 1, 0.38f, 0.45f, 0.72f, 0.55f}, // SLOW ORBIT
-      {2, 1, 1.40f, 1.10f, 0.68f, 2.80f, 2200, 0.20f, 0.28f, 0.38f, 0.62f,
-       5, 0.018f, 1.80f, 1.40f, 0.62f, 3.20f, 1400, 0.18f, 0.16f, 0.28f,
-       0.35f, 4, 0.025f, 0.46f, 0.24f, 2, 0.22f, 0.70f, 0.48f, 0.20f}, // ANALOG BLOOM
-      {3, 2, 0.01f, 0.18f, 0.42f, 0.18f, 1500, 0.48f, 0.24f, 0.66f, 0.72f,
-       3, 0.015f, 0.01f, 0.24f, 0.30f, 0.16f, 900, 0.36f, 0.12f, 0.42f,
-       0.60f, 4, 0.01f, 0.48f, 0.10f, 7, 0.08f, 0.92f, 0.68f, 0.12f}, // FUNK MACHINE
-      {2, 3, 0.08f, 0.34f, 0.74f, 0.65f, 2800, 0.32f, 0.18f, 0.62f, 0.60f,
-       5, 0.015f, 0.12f, 0.48f, 0.64f, 0.80f, 1900, 0.26f, 0.20f, 0.54f,
-       0.40f, 5, 0.02f, 0.54f, 0.20f, 4, 0.20f, 0.82f, 0.58f, 0.28f}, // DISCO SUNSET
-      {1, 0, 0.65f, 0.90f, 0.82f, 2.10f, 1250, 0.14f, 0.16f, 0.34f, 0.50f,
-       4, 0.015f, 0.90f, 1.20f, 0.78f, 2.60f, 1750, 0.18f, 0.12f, 0.44f,
-       0.62f, 5, 0.01f, 0.52f, 0.14f, 3, 0.16f, 0.65f, 0.42f, 0.42f}, // GOLDEN HOUR
-      {2, 3, 0.015f, 0.26f, 0.56f, 0.24f, 1900, 0.44f, 0.30f, 0.72f, 0.82f,
-       6, 0.025f, 0.04f, 0.32f, 0.48f, 0.30f, 1250, 0.30f, 0.22f, 0.58f,
-       0.35f, 4, 0.015f, 0.44f, 0.08f, 6, 0.06f, 0.88f, 0.75f, 0.10f}, // PHASED KEYS
-      {0, 1, 2.40f, 1.70f, 0.92f, 3.80f, 1200, 0.20f, 0.25f, 0.22f, 0.30f,
-       3, 0.03f, 3.10f, 2.30f, 0.82f, 4.60f, 2200, 0.12f, 0.18f, 0.36f,
-       0.72f, 6, 0.015f, 0.48f, 0.32f, 0, 0.45f, 0.50f, 0.80f, 0.50f}, // COSMIC TIDE
-  };
-
-  for (int i = 0; i < numFactoryPresets; ++i) {
+  for (const auto &factory : factoryPresets()) {
     Entry entry;
-    entry.name = names[i];
-    entry.isUser = false;
-    entry.values = factoryValues[i];
-    presets.push_back(entry);
+    entry.name = factory.name;
+    entry.group = factory.group;
+
+    for (const auto &[id, value] : factory.values) {
+      // a misspelt ID or an out-of-range value would silently do nothing
+      auto *parameter = dynamic_cast<juce::RangedAudioParameter *>(
+          apvts.getParameter(id));
+      jassert(parameter != nullptr &&
+              value >= parameter->getNormalisableRange().start &&
+              value <= parameter->getNormalisableRange().end);
+      juce::ignoreUnused(parameter);
+      entry.values.emplace_back(id, value);
+    }
+
+    list.push_back(std::move(entry));
   }
 
   const auto directory = getUserPresetDirectory();
@@ -311,73 +799,85 @@ void PresetManager::rebuildList() {
       entry.name = file.getFileNameWithoutExtension();
       entry.isUser = true;
       entry.file = file;
-      presets.push_back(entry);
+      list.push_back(std::move(entry));
     }
   }
+
+  const juce::ScopedLock lock(stateLock);
+  presets = std::move(list);
 }
 
 //==============================================================================
-void PresetManager::applyValues(const Values &values) {
-  const float plain[numParameters] = {
-      values.waveA,     values.waveB,     values.attackA,
-      values.decayA,    values.sustainA,  values.releaseA,
-      values.cutoffA,   values.resonanceA, values.overtoneA,
-      values.brightA,   values.balanceA,  values.countA,
-      values.noiseA,    values.attackB,   values.decayB,
-      values.sustainB,  values.releaseB,  values.cutoffB,
-      values.resonanceB, values.overtoneB, values.brightB,
-      values.balanceB,  values.countB,    values.noiseB,
-      values.mix,       values.mixDepth,  values.mixRate,
-      values.mixRandom, values.velocityAmp, values.velocityFilter, values.tide};
+void PresetManager::applyValues(const ParameterValues &overrides) {
+  // every parameter is written exactly once, to its final value, so the
+  // audio thread never sees defaults mixed with the new preset
+  for (auto *processorParameter : apvts.processor.getParameters()) {
+    auto *parameter =
+        dynamic_cast<juce::RangedAudioParameter *>(processorParameter);
 
-  for (int i = 0; i < numParameters; ++i)
-    if (auto *parameter = apvts.getParameter(parameterIds[i]))
-      parameter->setValueNotifyingHost(
-          parameter->convertTo0to1(plain[i]));
-}
-
-void PresetManager::applyUserPreset(const juce::File &file) {
-  auto xml = juce::XmlDocument::parse(file);
-
-  if (xml == nullptr)
-    return;
-
-  const auto tree = juce::ValueTree::fromXml(*xml);
-  if (!tree.isValid())
-    return;
-
-  // start from the defaults so presets saved by older versions, which do
-  // not contain every parameter, still sound the same every time
-  for (int i = 0; i < numParameters; ++i)
-    if (auto *parameter = apvts.getParameter(parameterIds[i]))
-      parameter->setValueNotifyingHost(parameter->getDefaultValue());
-
-  for (const auto &child : tree) {
-    if (!child.hasType("PARAM"))
+    if (parameter == nullptr)
       continue;
 
-    const auto id = child.getProperty("id").toString();
-    const auto value = (float)(double)child.getProperty("value");
+    float normalised = parameter->getDefaultValue();
 
-    if (auto *parameter = apvts.getParameter(id))
-      parameter->setValueNotifyingHost(
-          parameter->convertTo0to1(value));
+    for (const auto &[id, value] : overrides)
+      if (id == parameter->paramID) {
+        normalised = parameter->convertTo0to1(value);
+        break;
+      }
+
+    parameter->beginChangeGesture();
+    parameter->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, normalised));
+    parameter->endChangeGesture();
   }
 }
 
+bool PresetManager::applyUserPreset(const juce::File &file) {
+  const auto xml = juce::XmlDocument::parse(file);
+
+  if (xml == nullptr)
+    return false;
+
+  const auto tree = juce::ValueTree::fromXml(*xml);
+
+  if (!tree.isValid() || !tree.hasType(apvts.state.getType()))
+    return false;
+
+  ParameterValues values;
+
+  for (const auto &child : tree) {
+    if (!child.hasType("PARAM") || !child.hasProperty("value"))
+      continue;
+
+    const auto id = child.getProperty("id").toString();
+    const auto value = (double)child.getProperty("value");
+
+    // ignore parameters from other versions and values that are not numbers
+    if (apvts.getParameter(id) != nullptr && std::isfinite(value))
+      values.emplace_back(id, (float)value);
+  }
+
+  if (values.empty())
+    return false;
+
+  // anything the file lacks, such as parameters added after it was saved,
+  // takes its default, so the preset sounds the same every time
+  applyValues(values);
+  return true;
+}
+
 void PresetManager::setCurrent(int index) {
+  const juce::ScopedLock lock(stateLock);
+
   currentIndex = index;
-
-  const juce::String name =
-      (index >= 0 && index < (int)presets.size())
-          ? presets[(size_t)index].name
-          : juce::String("CUSTOM");
-
-  const juce::ScopedLock lock(nameLock);
-  currentName = name;
+  currentName = (index >= 0 && index < (int)presets.size())
+                    ? presets[(size_t)index].name
+                    : juce::String("CUSTOM");
 }
 
 int PresetManager::indexOfName(const juce::String &name) const {
+  const juce::ScopedLock lock(stateLock);
+
   for (int i = 0; i < (int)presets.size(); ++i)
     if (presets[(size_t)i].name.equalsIgnoreCase(name))
       return i;
@@ -386,6 +886,8 @@ int PresetManager::indexOfName(const juce::String &name) const {
 }
 
 void PresetManager::notify() {
+  const juce::ScopedLock lock(callbackLock);
+
   if (onPresetChanged)
     onPresetChanged();
 }

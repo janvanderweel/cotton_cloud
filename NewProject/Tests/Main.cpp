@@ -1,0 +1,1242 @@
+/*
+  ==============================================================================
+
+    Unit tests for the engine, modulation and preset code.
+    Build the Cotton_Cloud_Tests target and run it; it exits non-zero on failure.
+
+  ==============================================================================
+*/
+
+#include <JuceHeader.h>
+
+#include "../Source/MidiLearn.h"
+#include "../Source/MixModulation.h"
+#include "../Source/Parameters.h"
+#include "../Source/PresetManager.h"
+#include "../Source/SynthSound.h"
+#include "../Source/SynthVoice.h"
+
+#include <cstdlib>
+
+namespace {
+
+/** The smallest processor that can own the real parameter layout. */
+class TestProcessor : public juce::AudioProcessor {
+public:
+  TestProcessor()
+      : AudioProcessor(BusesProperties().withOutput(
+            "Output", juce::AudioChannelSet::stereo(), true)),
+        apvts(*this, nullptr, "Parameters", dusty::createParameterLayout()) {}
+
+  const juce::String getName() const override { return "Test"; }
+  void prepareToPlay(double, int) override {}
+  void releaseResources() override {}
+  void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override {}
+  juce::AudioProcessorEditor *createEditor() override { return nullptr; }
+  bool hasEditor() const override { return false; }
+  bool acceptsMidi() const override { return true; }
+  bool producesMidi() const override { return false; }
+  double getTailLengthSeconds() const override { return 0.0; }
+  int getNumPrograms() override { return 1; }
+  int getCurrentProgram() override { return 0; }
+  void setCurrentProgram(int) override {}
+  const juce::String getProgramName(int) override { return {}; }
+  void changeProgramName(int, const juce::String &) override {}
+  void getStateInformation(juce::MemoryBlock &) override {}
+  void setStateInformation(const void *, int) override {}
+
+  juce::AudioProcessorValueTreeState apvts;
+};
+
+float plainValue(juce::AudioProcessorValueTreeState &apvts, const char *id) {
+  return apvts.getRawParameterValue(id)->load();
+}
+
+//==============================================================================
+class MixModulatorTests : public juce::UnitTest {
+public:
+  MixModulatorTests() : juce::UnitTest("MixModulator", "Dusty") {}
+
+  void runTest() override {
+    beginTest("zero depth holds the centre");
+    {
+      dusty::MixModulator modulator;
+      modulator.prepare(44100.0);
+      const auto frame = modulator.advance(0.3f, 0.0f, 3, 0.0f, 120.0, 512);
+      expectWithinAbsoluteError(frame.startMix, 0.3f, 1.0e-6f);
+      expectWithinAbsoluteError(frame.endMix, 0.3f, 1.0e-6f);
+    }
+
+    beginTest("mix stays inside 0..1 for any input");
+    {
+      dusty::MixModulator modulator;
+      modulator.prepare(48000.0);
+
+      for (int i = 0; i < 2000; ++i) {
+        const auto frame = modulator.advance(0.9f, 1.0f, i % 8, 1.0f,
+                                             i % 2 ? 0.0 : 300.0, 256);
+        expect(frame.startMix >= 0.0f && frame.startMix <= 1.0f);
+        expect(frame.endMix >= 0.0f && frame.endMix <= 1.0f);
+      }
+    }
+
+    beginTest("one cycle at 120 bpm and 1/4 returns to the start phase");
+    {
+      dusty::MixModulator modulator;
+      modulator.prepare(48000.0);
+      // 1/4 note at 120 bpm = 2 Hz, so half a second is one cycle
+      const auto frame = modulator.advance(0.5f, 0.4f, 4, 0.0f, 120.0, 24000);
+      expectWithinAbsoluteError(frame.startMix, frame.endMix, 1.0e-3f);
+    }
+  }
+};
+
+//==============================================================================
+class OvertoneTests : public juce::UnitTest {
+public:
+  OvertoneTests() : juce::UnitTest("OvertoneGenerator", "Dusty") {}
+
+  void runTest() override {
+    beginTest("level compensation is unity without overtones");
+    {
+      OvertoneGenerator overtones;
+      overtones.prepare(44100.0);
+      overtones.setFrequency(220.0);
+      overtones.setAmount(0.0f);
+      expectWithinAbsoluteError(overtones.getLevelCompensation(0.577f), 1.0f,
+                                1.0e-6f);
+    }
+
+    beginTest("level compensation falls as overtones are added");
+    {
+      OvertoneGenerator overtones;
+      overtones.prepare(44100.0);
+      overtones.setFrequency(220.0);
+      overtones.setAmount(1.0f);
+      const float compensation = overtones.getLevelCompensation(0.577f);
+      expect(compensation < 1.0f && compensation > 0.0f);
+    }
+
+    beginTest("partials near Nyquist are faded out");
+    {
+      OvertoneGenerator overtones;
+      overtones.prepare(44100.0);
+      overtones.setFrequency(15000.0); // every partial is above 0.45 * fs
+      overtones.setAmount(1.0f);
+      overtones.reset();
+
+      float peak = 0.0f;
+      for (int i = 0; i < 4096; ++i)
+        peak = juce::jmax(peak, std::abs(overtones.getNextSample()));
+
+      expect(peak < 1.0e-3f, "peak was " + juce::String(peak));
+    }
+  }
+};
+
+//==============================================================================
+class VoiceTests : public juce::UnitTest {
+public:
+  VoiceTests() : juce::UnitTest("SynthVoice", "Dusty") {}
+
+  static constexpr double sampleRate = 44100.0;
+  static constexpr int preparedBlock = 64;
+
+  struct Rig {
+    juce::Synthesiser synth;
+    SynthVoice *voice = nullptr;
+
+    Rig() {
+      voice = new SynthVoice();
+      synth.addVoice(voice);
+      synth.addSound(new SynthSound());
+      synth.setCurrentPlaybackSampleRate(sampleRate);
+      voice->prepareToPlay(sampleRate, preparedBlock, 2);
+
+      LayerSettings sine;
+      sine.waveform = DustyOscillator::sine;
+      sine.attack = 0.01f;
+      sine.cutoff = 20000.0f;
+      sine.resonance = 0.0f;
+      voice->updateLayer(0, sine);
+      voice->updateLayer(1, sine);
+      voice->setMixRamp(0.0f, 0.0f); // layer A only
+    }
+
+    /** Delivered at the start of the next render, in the order queued. */
+    void queue(const juce::MidiMessage &message) {
+      pending.addEvent(message, 0);
+    }
+
+    juce::MidiBuffer pending;
+
+    juce::AudioBuffer<float> render(int numSamples, int blockSize) {
+      juce::AudioBuffer<float> out(2, numSamples);
+      out.clear();
+      juce::MidiBuffer midi;
+      midi.swapWith(pending);
+
+      for (int start = 0; start < numSamples; start += blockSize) {
+        const int n = juce::jmin(blockSize, numSamples - start);
+        juce::AudioBuffer<float> block(out.getArrayOfWritePointers(), 2,
+                                       start, n);
+        synth.renderNextBlock(block, midi, 0, n);
+        midi.clear(); // events apply to the first block only
+      }
+
+      return out;
+    }
+  };
+
+  static int risingCrossings(const juce::AudioBuffer<float> &buffer,
+                             int from) {
+    int count = 0;
+    const auto *data = buffer.getReadPointer(0);
+
+    for (int i = from + 1; i < buffer.getNumSamples(); ++i)
+      if (data[i - 1] < 0.0f && data[i] >= 0.0f)
+        ++count;
+
+    return count;
+  }
+
+  void runTest() override {
+    beginTest("blocks larger than the prepared size render without damage");
+    {
+      Rig rig;
+      rig.synth.noteOn(1, 69, 1.0f);
+      const auto out = rig.render(8192, 4096); // 64x the prepared size
+
+      float peak = 0.0f;
+      bool finite = true;
+
+      for (int i = 0; i < out.getNumSamples(); ++i) {
+        const float v = out.getSample(0, i);
+        finite = finite && std::isfinite(v);
+        peak = juce::jmax(peak, std::abs(v));
+        expectEquals(v, out.getSample(1, i));
+      }
+
+      expect(finite);
+      expect(peak > 0.1f && peak < 2.0f, "peak was " + juce::String(peak));
+    }
+
+    beginTest("chunked rendering is as loud as prepared-size blocks");
+    {
+      Rig a, b;
+      a.synth.noteOn(1, 57, 0.8f);
+      b.synth.noteOn(1, 57, 0.8f);
+      const auto big = a.render(2048, 2048);
+      const auto small = b.render(2048, preparedBlock);
+
+      // the two voices drift randomly, so compare loudness rather than samples
+      expect(big.getRMSLevel(0, 1024, 1024) > 0.1f);
+      expectWithinAbsoluteError(big.getRMSLevel(0, 1024, 1024),
+                                small.getRMSLevel(0, 1024, 1024), 0.05f);
+    }
+
+    beginTest("pitch wheel at full deflection raises pitch by two semitones");
+    {
+      Rig centred, bent;
+      centred.synth.noteOn(1, 69, 1.0f);
+      bent.synth.noteOn(1, 69, 1.0f);
+      bent.synth.handlePitchWheel(1, 16383);
+
+      const int length = (int)sampleRate * 2;
+      const auto a = centred.render(length, 512);
+      const auto b = bent.render(length, 512);
+
+      const int from = 4410;
+      const double ratio = (double)risingCrossings(b, from) /
+                           (double)risingCrossings(a, from);
+      expectWithinAbsoluteError(ratio, std::pow(2.0, 2.0 / 12.0), 0.01);
+    }
+
+    beginTest("a note started with the wheel bent plays bent");
+    {
+      Rig centred, bent;
+      centred.queue(juce::MidiMessage::pitchWheel(1, 8192));
+      bent.queue(juce::MidiMessage::pitchWheel(1, 0));
+      centred.queue(juce::MidiMessage::noteOn(1, 69, 1.0f));
+      bent.queue(juce::MidiMessage::noteOn(1, 69, 1.0f));
+
+      const int length = (int)sampleRate * 2;
+      const auto a = centred.render(length, 512);
+      const auto b = bent.render(length, 512);
+      const double ratio = (double)risingCrossings(b, 4410) /
+                           (double)risingCrossings(a, 4410);
+      expectWithinAbsoluteError(ratio, std::pow(2.0, -2.0 / 12.0), 0.01);
+    }
+  }
+};
+
+//==============================================================================
+double rmsOf(const juce::AudioBuffer<float> &buffer, int from, int length) {
+  return (double)buffer.getRMSLevel(0, from, length);
+}
+
+int crossingsBetween(const juce::AudioBuffer<float> &buffer, int from,
+                     int to) {
+  int count = 0;
+  const auto *data = buffer.getReadPointer(0);
+
+  for (int i = from + 1; i < to; ++i)
+    if (data[i - 1] < 0.0f && data[i] >= 0.0f)
+      ++count;
+
+  return count;
+}
+
+/** How jagged the signal is relative to its level: higher means brighter. */
+double brightness(const juce::AudioBuffer<float> &buffer, int from, int length) {
+  const auto *data = buffer.getReadPointer(0);
+  double difference = 0.0, level = 0.0;
+
+  for (int i = from + 1; i < from + length; ++i) {
+    difference += (double)(data[i] - data[i - 1]) * (data[i] - data[i - 1]);
+    level += (double)data[i] * data[i];
+  }
+
+  return level > 0.0 ? std::sqrt(difference / level) : 0.0;
+}
+
+class EngineTests : public juce::UnitTest {
+public:
+  EngineTests() : juce::UnitTest("Engine", "Dusty") {}
+
+  static constexpr double sampleRate = 44100.0;
+
+  /** A synthesiser with one prepared voice and simple, clean settings. */
+  struct Rig {
+    DustySynthesiser synth;
+    SynthVoice *voice = nullptr;
+
+    explicit Rig(int numVoices = 1) {
+      for (int i = 0; i < numVoices; ++i)
+        synth.addDustyVoice();
+
+      synth.addSound(new SynthSound());
+      synth.setCurrentPlaybackSampleRate(sampleRate);
+
+      for (int i = 0; i < synth.getNumVoices(); ++i)
+        if (auto *v = dynamic_cast<SynthVoice *>(synth.getVoice(i))) {
+          v->prepareToPlay(sampleRate, 256, 2);
+          v->setMixRamp(0.0f, 0.0f);
+          voice = v;
+        }
+
+      configure(DustyOscillator::sine, [](LayerSettings &) {});
+    }
+
+    template <typename Change>
+    void configure(int waveform, Change change, int layers = 3) {
+      LayerSettings settings;
+      settings.waveform = waveform;
+      settings.attack = 0.01f;
+      settings.release = 0.01f;
+      settings.cutoff = 20000.0f;
+      settings.resonance = 0.0f;
+      change(settings);
+
+      for (int i = 0; i < synth.getNumVoices(); ++i)
+        if (auto *v = dynamic_cast<SynthVoice *>(synth.getVoice(i)))
+          for (int layer = 0; layer < 2; ++layer)
+            if (layers & (1 << layer))
+              v->updateLayer(layer, settings);
+    }
+
+    juce::AudioBuffer<float> render(int numSamples) {
+      juce::AudioBuffer<float> out(2, numSamples);
+      out.clear();
+      juce::MidiBuffer midi;
+
+      for (int start = 0; start < numSamples; start += 256) {
+        const int n = juce::jmin(256, numSamples - start);
+        juce::AudioBuffer<float> block(out.getArrayOfWritePointers(), 2, start,
+                                       n);
+        synth.renderNextBlock(block, midi, 0, n);
+      }
+
+      return out;
+    }
+  };
+
+  void runTest() override {
+    beginTest("the waveform list matches the oscillator shapes");
+    expectEquals(dusty::waveformLabels().size(),
+                 (int)DustyOscillator::numWaveforms);
+
+    beginTest("every shape is bounded, has no DC and the stated level");
+    for (int shape = 0; shape < DustyOscillator::numWaveforms; ++shape) {
+      DustyOscillator oscillator;
+      oscillator.prepare(sampleRate);
+      oscillator.setWaveform(shape);
+      oscillator.setFrequency(110.0);
+
+      double sum = 0.0, power = 0.0, peak = 0.0;
+      const int length = (int)sampleRate;
+
+      for (int i = 0; i < length; ++i) {
+        const double v = oscillator.getNextSample();
+        sum += v;
+        power += v * v;
+        peak = juce::jmax(peak, std::abs(v));
+      }
+
+      const juce::String name = dusty::waveformLabels()[shape];
+      expect(std::abs(sum / length) < 0.02, name + " has DC");
+      expect(peak < 1.6, name + " is too loud");
+      expectWithinAbsoluteError(std::sqrt(power / length),
+                                (double)oscillator.getNominalRms(), 0.04);
+    }
+
+    beginTest("pulse shapes have the stated duty cycle");
+    {
+      DustyOscillator oscillator;
+      oscillator.prepare(sampleRate);
+      oscillator.setFrequency(100.0);
+
+      for (const auto &[shape, duty] :
+           {std::pair<int, double>{DustyOscillator::widePulse, 1.0 / 3.0},
+            {DustyOscillator::narrowPulse, 0.25}}) {
+        oscillator.setWaveform(shape);
+        oscillator.reset();
+
+        int high = 0;
+        const int length = (int)sampleRate;
+        double highest = -10.0;
+        std::vector<float> samples((size_t)length);
+
+        for (auto &s : samples) {
+          s = oscillator.getNextSample();
+          highest = juce::jmax(highest, (double)s);
+        }
+
+        // the flat top sits at 2 - 2 * duty above the flat bottom
+        for (const auto s : samples)
+          if (s > highest - (1.0 - duty) * 1.0)
+            ++high;
+
+        expectWithinAbsoluteError((double)high / length, duty, 0.03);
+      }
+    }
+
+    beginTest("tune and fine tune shift the pitch");
+    {
+      Rig reference, tuned, fine;
+      tuned.configure(DustyOscillator::sine, [](LayerSettings &s) { s.tune = 12; });
+      fine.configure(DustyOscillator::sine, [](LayerSettings &s) { s.fine = 100.0f; });
+
+      for (auto *rig : {&reference, &tuned, &fine})
+        rig->synth.noteOn(1, 57, 1.0f);
+
+      const int length = (int)sampleRate;
+      const auto a = reference.render(length);
+      const auto b = tuned.render(length);
+      const auto c = fine.render(length);
+
+      const double base = crossingsBetween(a, 4410, length);
+      expectWithinAbsoluteError(crossingsBetween(b, 4410, length) / base, 2.0,
+                                0.02);
+      expectWithinAbsoluteError(crossingsBetween(c, 4410, length) / base,
+                                std::pow(2.0, 1.0 / 12.0), 0.01);
+    }
+
+    beginTest("the filter envelope opens the cutoff as the note starts");
+    {
+      Rig flat, swept;
+      auto config = [](float amount) {
+        return [amount](LayerSettings &s) {
+          s.cutoff = 300.0f;
+          s.attack = 0.01f;
+          s.decay = 0.3f;
+          s.sustain = 0.0f;
+          s.release = 0.3f;
+          s.filterEnvelope = amount;
+        };
+      };
+      flat.configure(DustyOscillator::saw, config(0.0f));
+      swept.configure(DustyOscillator::saw, config(1.0f));
+      flat.synth.noteOn(1, 45, 1.0f);
+      swept.synth.noteOn(1, 45, 1.0f);
+
+      const auto a = flat.render(22050);
+      const auto b = swept.render(22050);
+
+      expect(brightness(b, 1000, 3000) > 1.5 * brightness(a, 1000, 3000));
+      // once the envelope has fallen the two sound alike
+      expectWithinAbsoluteError(brightness(b, 18000, 3000),
+                                brightness(a, 18000, 3000), 0.1);
+    }
+
+    beginTest("a negative filter envelope closes the cutoff instead");
+    {
+      Rig flat, swept;
+      auto config = [](float amount) {
+        return [amount](LayerSettings &s) {
+          s.cutoff = 4000.0f;
+          s.sustain = 1.0f;
+          s.decay = 0.3f;
+          s.filterEnvelope = amount;
+        };
+      };
+      flat.configure(DustyOscillator::saw, config(0.0f));
+      swept.configure(DustyOscillator::saw, config(-0.5f));
+      flat.synth.noteOn(1, 45, 1.0f);
+      swept.synth.noteOn(1, 45, 1.0f);
+
+      expect(brightness(swept.render(22050), 12000, 3000) <
+             0.7 * brightness(flat.render(22050), 12000, 3000));
+    }
+
+    beginTest("key tracking moves the cutoff with the note");
+    {
+      Rig fixed, tracking;
+      auto config = [](float amount) {
+        return [amount](LayerSettings &s) {
+          s.cutoff = 500.0f;
+          s.keyTrack = amount;
+        };
+      };
+      fixed.configure(DustyOscillator::saw, config(0.0f));
+      tracking.configure(DustyOscillator::saw, config(1.0f));
+      fixed.synth.noteOn(1, 84, 1.0f);
+      tracking.synth.noteOn(1, 84, 1.0f);
+
+      const auto a = fixed.render(22050);
+      const auto b = tracking.render(22050);
+      expect(rmsOf(b, 8000, 8000) > 1.5 * rmsOf(a, 8000, 8000));
+    }
+
+    beginTest("sync locks layer B to the period of layer A");
+    {
+      auto periodicity = [](bool sync) {
+        Rig rig;
+        rig.configure(DustyOscillator::saw, [](LayerSettings &) {});
+        rig.configure(DustyOscillator::saw,
+                      [](LayerSettings &s) { s.tune = 7; }, 2);
+        rig.voice->setMixRamp(1.0f, 1.0f); // hear layer B only
+        rig.voice->setSyncEnabled(sync);
+        rig.synth.noteOn(1, 43, 1.0f);
+
+        const auto out = rig.render(20000);
+        const auto *data = out.getReadPointer(0);
+
+        double best = -1.0;
+        for (int lag = 420; lag <= 480; ++lag) {
+          double ab = 0.0, aa = 0.0, bb = 0.0;
+          for (int i = 8000; i < 16000; ++i) {
+            ab += (double)data[i] * data[i + lag];
+            aa += (double)data[i] * data[i];
+            bb += (double)data[i + lag] * data[i + lag];
+          }
+          best = juce::jmax(best, ab / std::sqrt(aa * bb));
+        }
+        return best;
+      };
+
+      expect(periodicity(true) > 0.95);
+      expect(periodicity(false) < 0.9);
+    }
+
+    beginTest("pan places a layer in the stereo field at constant power");
+    {
+      auto levels = [](float pan) {
+        Rig rig;
+        rig.configure(DustyOscillator::sine,
+                      [pan](LayerSettings &s) { s.pan = pan; });
+        rig.synth.noteOn(1, 57, 1.0f);
+        const auto out = rig.render((int)sampleRate / 2);
+        return std::array<double, 2>{
+            (double)out.getRMSLevel(0, 4410, 8000),
+            (double)out.getRMSLevel(1, 4410, 8000)};
+      };
+
+      const auto centre = levels(0.0f);
+      const auto left = levels(-1.0f);
+      const auto right = levels(1.0f);
+
+      expectWithinAbsoluteError(centre[0], centre[1], 1.0e-4);
+      expect(centre[0] > 0.05);
+      expect(left[1] < 1.0e-4);
+      expect(right[0] < 1.0e-4);
+      expectWithinAbsoluteError(left[0], centre[0] * std::sqrt(2.0), 0.01);
+      expectWithinAbsoluteError(right[1], centre[0] * std::sqrt(2.0), 0.01);
+
+      const auto half = levels(-0.5f);
+      expect(half[0] > half[1]);
+      expectWithinAbsoluteError(half[0] * half[0] + half[1] * half[1],
+                                2.0 * centre[0] * centre[0], 0.002);
+    }
+
+    beginTest("the tide pitch offset moves layer B only");
+    {
+      auto crossings = [](float mix, float semitones) {
+        Rig rig;
+        rig.voice->setMixRamp(mix, mix);
+        rig.voice->setPitchModRamp(semitones, semitones);
+        rig.synth.noteOn(1, 57, 1.0f);
+        const auto out = rig.render((int)sampleRate);
+        return (double)crossingsBetween(out, 4410, (int)sampleRate);
+      };
+
+      expectWithinAbsoluteError(crossings(1.0f, 12.0f) / crossings(1.0f, 0.0f),
+                                2.0, 0.02);
+      expectWithinAbsoluteError(crossings(1.0f, -12.0f) / crossings(1.0f, 0.0f),
+                                0.5, 0.02);
+      expectWithinAbsoluteError(crossings(0.0f, 12.0f) / crossings(0.0f, 0.0f),
+                                1.0, 0.01);
+    }
+
+    beginTest("a rising tide pitch ramp sweeps layer B upwards");
+    {
+      Rig rig;
+      rig.voice->setMixRamp(1.0f, 1.0f);
+      rig.synth.noteOn(1, 57, 1.0f);
+      juce::AudioBuffer<float> out(2, 256 * 100);
+      out.clear();
+      juce::MidiBuffer midi;
+
+      for (int block = 0; block < 100; ++block) {
+        rig.voice->setPitchModRamp(12.0f * block / 100.0f,
+                                   12.0f * (block + 1) / 100.0f);
+        juce::AudioBuffer<float> part(out.getArrayOfWritePointers(), 2,
+                                      block * 256, 256);
+        rig.synth.renderNextBlock(part, midi, 0, 256);
+      }
+
+      const double early = crossingsBetween(out, 2560, 7680);
+      const double late = crossingsBetween(out, 17920, 23040);
+      // about 2.2 semitones early and 9.6 late: a ratio near 1.5
+      expect(late > early * 1.3 && late < early * 1.8);
+    }
+
+    beginTest("pan and tide pitch parameters exist and default to centre");
+    {
+      TestProcessor processor;
+
+      for (const char *id : {"PAN", "PAN_B", "TIDE_PITCH"}) {
+        auto *parameter = processor.apvts.getParameter(id);
+        expect(parameter != nullptr);
+
+        if (parameter != nullptr)
+          expectWithinAbsoluteError(
+              parameter->convertFrom0to1(parameter->getDefaultValue()), 0.0f,
+              1.0e-6f);
+      }
+    }
+
+    beginTest("glide slides from the previous note");
+    {
+      Rig rig;
+      rig.synth.setGlideTime(0.4f);
+      rig.synth.noteOn(1, 48, 1.0f);
+      rig.render(8000);
+      rig.synth.noteOff(1, 48, 1.0f, true);
+      rig.render(8000);
+      rig.synth.noteOn(1, 60, 1.0f);
+
+      const auto out = rig.render(44100);
+      const double early = crossingsBetween(out, 441, 2646) / 0.05;
+      const double late = crossingsBetween(out, 30000, 40000) / (10000.0 / sampleRate);
+
+      expect(early < 0.8 * late, "early " + juce::String(early));
+      expectWithinAbsoluteError(late, 261.6, 8.0);
+    }
+
+    beginTest("mono mode plays one legato voice and returns to held notes");
+    {
+      Rig rig(4);
+      rig.synth.setMono(true);
+      rig.synth.noteOn(1, 60, 1.0f);
+      rig.render(4000);
+      rig.synth.noteOn(1, 64, 1.0f);
+
+      auto activeVoices = [&rig] {
+        int count = 0;
+        for (int i = 0; i < rig.synth.getNumVoices(); ++i)
+          count += rig.synth.getVoice(i)->isVoiceActive() ? 1 : 0;
+        return count;
+      };
+
+      const auto upper = rig.render(22050);
+      expectEquals(activeVoices(), 1);
+      expectWithinAbsoluteError(crossingsBetween(upper, 8000, 18000) /
+                                    (10000.0 / sampleRate),
+                                329.6, 8.0);
+
+      rig.synth.noteOff(1, 64, 1.0f, true);
+      const auto back = rig.render(22050);
+      expectWithinAbsoluteError(crossingsBetween(back, 8000, 18000) /
+                                    (10000.0 / sampleRate),
+                                261.6, 8.0);
+
+      rig.synth.noteOff(1, 60, 1.0f, true);
+      const auto silent = rig.render(22050);
+      expect(rmsOf(silent, 15000, 5000) < 1.0e-4);
+      expectEquals(activeVoices(), 0);
+    }
+
+    beginTest("poly mode still plays chords on separate voices");
+    {
+      Rig rig(4);
+      rig.synth.noteOn(1, 60, 1.0f);
+      rig.synth.noteOn(1, 64, 1.0f);
+      rig.synth.noteOn(1, 67, 1.0f);
+      rig.render(1000);
+
+      int count = 0;
+      for (int i = 0; i < rig.synth.getNumVoices(); ++i)
+        count += rig.synth.getVoice(i)->isVoiceActive() ? 1 : 0;
+
+      expectEquals(count, 3);
+    }
+  }
+};
+
+//==============================================================================
+/** Renders every factory preset through the voice engine and checks that it
+    is audible, finite and not wildly out of balance with the others. */
+class PresetAuditTests : public juce::UnitTest {
+public:
+  PresetAuditTests() : juce::UnitTest("PresetAudit", "Dusty") {}
+
+  static constexpr double sampleRate = 44100.0;
+
+  static LayerSettings readLayer(juce::AudioProcessorValueTreeState &apvts,
+                                 const juce::String &suffix,
+                                 const juce::String &waveId) {
+    auto get = [&](const char *id) {
+      return apvts.getRawParameterValue(id + suffix)->load();
+    };
+
+    LayerSettings s;
+    s.waveform = juce::roundToInt(plainValue(apvts, waveId.toRawUTF8()));
+    s.attack = get("ATTACK");
+    s.decay = get("DECAY");
+    s.sustain = get("SUSTAIN");
+    s.release = get("RELEASE");
+    s.cutoff = get("CUTOFF");
+    s.resonance = get("RESONANCE");
+    s.overtone = get("OVERTONE");
+    s.overtoneBright = get("OVERTONE_BRIGHT");
+    s.overtoneBalance = get("OVERTONE_BALANCE");
+    s.overtoneCount = juce::roundToInt(get("OVERTONE_COUNT"));
+    s.noise = get("NOISE");
+    s.tune = juce::roundToInt(get("TUNE"));
+    s.fine = get("FINE");
+    s.filterEnvelope = get("FILTER_ENV");
+    s.keyTrack = get("KEY_TRACK");
+    s.pan = get("PAN");
+    return s;
+  }
+
+  void runTest() override {
+    beginTest("every factory preset is audible, finite and balanced");
+
+    TestProcessor processor;
+    const auto directory =
+        juce::File::getSpecialLocation(juce::File::tempDirectory)
+            .getChildFile("dusty_audit_" +
+                          juce::String(juce::Time::currentTimeMillis()));
+    setenv("DUSTY_PRESET_DIR", directory.getFullPathName().toRawUTF8(), 1);
+    PresetManager presets(processor.apvts);
+    const bool verbose = std::getenv("DUSTY_AUDIT") != nullptr;
+
+    for (int index = 0; index < presets.getNumFactoryPresets(); ++index) {
+      presets.selectPreset(index);
+      const auto group = presets.getGroup(index);
+      auto &apvts = processor.apvts;
+
+      DustySynthesiser synth;
+      synth.addDustyVoice();
+      synth.addDustyVoice();
+      synth.addSound(new SynthSound());
+      synth.setCurrentPlaybackSampleRate(sampleRate);
+      synth.setMono(plainValue(apvts, "VOICE_MODE") > 0.5f);
+      synth.setGlideTime(plainValue(apvts, "GLIDE"));
+
+      const float mix = plainValue(apvts, "MIX");
+
+      for (int i = 0; i < synth.getNumVoices(); ++i) {
+        auto *voice = dynamic_cast<SynthVoice *>(synth.getVoice(i));
+        voice->prepareToPlay(sampleRate, 512, 2);
+        voice->updateLayer(0, readLayer(apvts, "", "WAVE_A"));
+        voice->updateLayer(1, readLayer(apvts, "_B", "WAVE_B"));
+        voice->setVelocitySensitivity(plainValue(apvts, "VEL_AMP"),
+                                      plainValue(apvts, "VEL_FILTER"));
+        voice->setMixRamp(mix, mix);
+        voice->setSyncEnabled(plainValue(apvts, "SYNC") > 0.5f);
+      }
+
+      const int note = group == "BASS" ? 36
+                       : (group == "DRONES" || group == "PADS" ||
+                          group == "TEXTURES")
+                           ? 48
+                           : 60;
+      const float attack = plainValue(apvts, "ATTACK");
+      const float release = plainValue(apvts, "RELEASE");
+      const int holdSamples = (int)(sampleRate * juce::jmax(1.5, 2.0 * attack));
+      const int releaseSamples = (int)(sampleRate * juce::jmin(6.0f, release + 0.5f));
+
+      juce::AudioBuffer<float> out(2, holdSamples + releaseSamples);
+      out.clear();
+      juce::MidiBuffer midi;
+      midi.addEvent(juce::MidiMessage::noteOn(1, note, 0.8f), 0);
+      midi.addEvent(juce::MidiMessage::noteOff(1, note), holdSamples);
+
+      for (int start = 0; start < out.getNumSamples(); start += 512) {
+        const int n = juce::jmin(512, out.getNumSamples() - start);
+        juce::AudioBuffer<float> block(out.getArrayOfWritePointers(), 2,
+                                       start, n);
+        juce::MidiBuffer blockMidi;
+        for (const auto metadata : midi)
+          if (metadata.samplePosition >= start &&
+              metadata.samplePosition < start + n)
+            blockMidi.addEvent(metadata.getMessage(),
+                               metadata.samplePosition - start);
+        synth.renderNextBlock(block, blockMidi, 0, n);
+      }
+
+      // both channels count: a panned layer is louder on one side
+      float peak = 0.0f;
+      bool finite = true;
+      for (int channel = 0; channel < 2; ++channel)
+        for (int i = 0; i < out.getNumSamples(); ++i) {
+          const float v = out.getSample(channel, i);
+          finite = finite && std::isfinite(v);
+          peak = juce::jmax(peak, std::abs(v));
+        }
+
+      // loudest 100 ms window
+      float loudest = 0.0f;
+      for (int channel = 0; channel < 2; ++channel)
+        for (int start = 0; start + 4410 < out.getNumSamples(); start += 2205)
+          loudest = juce::jmax(loudest, out.getRMSLevel(channel, start, 4410));
+
+      const float loudestDb = juce::Decibels::gainToDecibels(loudest);
+      const float peakDb = juce::Decibels::gainToDecibels(peak);
+      const auto name = presets.getName(index);
+
+      if (verbose)
+        logMessage(juce::String::formatted("%-16s %-9s rms %6.1f dB  peak %6.1f dB",
+                                           name.toRawUTF8(),
+                                           group.toRawUTF8(), loudestDb,
+                                           peakDb));
+
+      if (name == "INIT")
+        continue;
+
+      expect(finite, name + " produced non-finite samples");
+      expect(loudestDb > -36.0f, name + " is too quiet: " + juce::String(loudestDb));
+      expect(loudestDb < -6.0f, name + " is too loud: " + juce::String(loudestDb));
+      expect(peakDb < 3.0f, name + " peaks too high: " + juce::String(peakDb));
+    }
+
+    directory.deleteRecursively();
+  }
+};
+
+//==============================================================================
+class PresetTests : public juce::UnitTest {
+public:
+  PresetTests() : juce::UnitTest("PresetManager", "Dusty") {}
+
+  static int indexOfPreset(const PresetManager &presets,
+                           const juce::String &name) {
+    for (int i = 0; i < presets.getNumPresets(); ++i)
+      if (presets.getName(i) == name)
+        return i;
+
+    return -1;
+  }
+
+  void runTest() override {
+    const auto directory =
+        juce::File::getSpecialLocation(juce::File::tempDirectory)
+            .getChildFile("dusty_preset_tests_" +
+                          juce::String(juce::Time::currentTimeMillis()));
+    directory.createDirectory();
+    setenv("DUSTY_PRESET_DIR", directory.getFullPathName().toRawUTF8(), 1);
+
+    beginTest("the factory bank has 40 grouped, uniquely named presets");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+      expectEquals(presets.getNumFactoryPresets(), 40);
+      expectEquals(presets.getNumPresets(), 40);
+      expectEquals(presets.getCurrentName(), juce::String("INIT"));
+      expectEquals(presets.getName(0), juce::String("INIT"));
+
+      juce::StringArray names;
+      juce::StringArray groups;
+
+      for (int i = 0; i < presets.getNumFactoryPresets(); ++i) {
+        expect(!names.contains(presets.getName(i), true),
+               "duplicate name " + presets.getName(i));
+        names.add(presets.getName(i));
+        expect(presets.getName(i).length() <= 14,
+               presets.getName(i) + " is too long for the display");
+
+        // each group is one contiguous run, so the menu headers are unique
+        const auto group = presets.getGroup(i);
+        if (i > 0 && group != presets.getGroup(i - 1))
+          expect(!groups.contains(group), "split group " + group);
+        groups.addIfNotAlreadyThere(group);
+        expect(i == 0 || group.isNotEmpty());
+      }
+
+      expectEquals(presets.getGroup(presets.getNumPresets()), juce::String());
+    }
+
+    beginTest("every factory preset sets the values written in the table");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+
+      presets.selectPreset(indexOfPreset(presets, "DUSTY BASS"));
+      expectEquals(presets.getCurrentName(), juce::String("DUSTY BASS"));
+      expectEquals(plainValue(processor.apvts, "WAVE_B"), 3.0f);
+      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), 420.0f,
+                                0.5f);
+      expectWithinAbsoluteError(plainValue(processor.apvts, "MIX"), 0.32f,
+                                0.001f);
+      expectEquals(plainValue(processor.apvts, "OVERTONE_COUNT"), 5.0f);
+
+      // VELVET NEBULA sets the velocity, tide and mix-rate values
+      presets.selectPreset(indexOfPreset(presets, "VELVET NEBULA"));
+      expectWithinAbsoluteError(plainValue(processor.apvts, "VEL_AMP"), 0.55f,
+                                0.001f);
+      expectWithinAbsoluteError(plainValue(processor.apvts, "TIDE"), 0.35f,
+                                0.001f);
+      expectEquals(plainValue(processor.apvts, "MIX_RATE"), 0.0f);
+
+      presets.selectPreset(0); // INIT puts everything back to the defaults
+      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), 2000.0f,
+                                0.5f);
+      expectEquals(plainValue(processor.apvts, "MIX_RATE"), 3.0f);
+      expectWithinAbsoluteError(plainValue(processor.apvts, "VEL_AMP"), 1.0f,
+                                0.001f);
+    }
+
+    beginTest("presets switch on mono, glide, sync, tuning and drive");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+
+      presets.selectPreset(indexOfPreset(presets, "MINI LEAD"));
+      expectEquals(plainValue(processor.apvts, "VOICE_MODE"), 1.0f);
+      expectEquals(plainValue(processor.apvts, "WAVE_B"), 6.0f);
+      expectWithinAbsoluteError(plainValue(processor.apvts, "GLIDE"), 0.08f,
+                                0.001f);
+
+      presets.selectPreset(indexOfPreset(presets, "SYNC LEAD"));
+      expectEquals(plainValue(processor.apvts, "SYNC"), 1.0f);
+      expectEquals(plainValue(processor.apvts, "TUNE_B"), 7.0f);
+
+      presets.selectPreset(indexOfPreset(presets, "WOBBLE BASS"));
+      expectEquals(plainValue(processor.apvts, "VOICE_MODE"), 1.0f);
+      expectEquals(plainValue(processor.apvts, "TUNE_B"), -12.0f);
+      expectEquals(plainValue(processor.apvts, "MIX_RATE"), 5.0f);
+
+      presets.selectPreset(indexOfPreset(presets, "ACID LINE"));
+      expectWithinAbsoluteError(plainValue(processor.apvts, "DRIVE"), 0.3f,
+                                0.001f);
+
+      presets.selectPreset(0); // INIT clears them again
+      expectEquals(plainValue(processor.apvts, "VOICE_MODE"), 0.0f);
+      expectEquals(plainValue(processor.apvts, "TUNE_B"), 0.0f);
+      expectEquals(plainValue(processor.apvts, "SYNC"), 0.0f);
+      expectEquals(plainValue(processor.apvts, "DRIVE"), 0.0f);
+    }
+
+    beginTest("the bank shows off panning, tide pitch, sync and tempo motion");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+      int panned = 0, tidePitch = 0, synced = 0, moving = 0, rhythmic = 0;
+
+      for (int i = 0; i < presets.getNumFactoryPresets(); ++i) {
+        presets.selectPreset(i);
+        auto &apvts = processor.apvts;
+
+        panned += plainValue(apvts, "PAN") != plainValue(apvts, "PAN_B");
+        tidePitch += plainValue(apvts, "TIDE_PITCH") != 0.0f;
+        synced += plainValue(apvts, "SYNC") > 0.5f;
+        moving += plainValue(apvts, "MIX_DEPTH") >= 0.3f;
+        rhythmic += plainValue(apvts, "MIX_DEPTH") >= 0.3f &&
+                    plainValue(apvts, "MIX_RATE") >= 4.0f;
+
+        // a panned pair should be a mirror image, not lopsided
+        expectWithinAbsoluteError(plainValue(apvts, "PAN"),
+                                  -plainValue(apvts, "PAN_B"), 0.3f);
+      }
+
+      expect(panned >= 25, "too few presets use stereo placement");
+      expect(tidePitch >= 10, "too few presets move layer B's pitch");
+      expect(synced >= 4, "too few presets use hard sync");
+      expect(moving >= 12, "too few presets crossfade the layers");
+      expect(rhythmic >= 5, "too few presets move in rhythm");
+    }
+
+    beginTest("every factory preset loads and keeps its parameters in range");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+
+      for (int i = 0; i < presets.getNumFactoryPresets(); ++i) {
+        presets.selectPreset(i);
+        expectEquals(presets.getCurrentIndex(), i);
+
+        for (auto *parameter : processor.getParameters()) {
+          const float value = parameter->getValue();
+          expect(value >= 0.0f && value <= 1.0f);
+        }
+      }
+    }
+
+    beginTest("the long-form pads and drones are really long and slow");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+
+      for (int i = 0; i < presets.getNumFactoryPresets(); ++i)
+        if (presets.getGroup(i) == "DRONES") {
+          presets.selectPreset(i);
+          expect(plainValue(processor.apvts, "ATTACK") >= 2.0f ||
+                     plainValue(processor.apvts, "ATTACK_B") >= 2.0f,
+                 presets.getName(i) + " attacks too quickly");
+          expect(plainValue(processor.apvts, "RELEASE") >= 3.0f,
+                 presets.getName(i) + " releases too quickly");
+        }
+    }
+
+    beginTest("next and previous wrap around");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+      presets.previous();
+      expectEquals(presets.getCurrentIndex(), presets.getNumPresets() - 1);
+      presets.next();
+      expectEquals(presets.getCurrentIndex(), 0);
+    }
+
+    beginTest("a saved user preset round-trips and a factory name is not shadowed");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+
+      presets.selectPreset(indexOfPreset(presets, "DUSTY BASS"));
+      const int index = presets.saveUserPreset("my/sound");
+      expectEquals(index, presets.getNumFactoryPresets());
+      expectEquals(presets.getCurrentName(), juce::String("MY SOUND"));
+      expect(presets.currentIsUserPreset());
+
+      presets.selectPreset(0);
+      presets.selectPreset(index);
+      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), 420.0f,
+                                0.5f);
+
+      const int shadow = presets.saveUserPreset("init");
+      expectEquals(presets.getName(shadow), juce::String("INIT 2"));
+      expectEquals(presets.getGroup(shadow), juce::String());
+    }
+
+    beginTest("a corrupt user preset leaves sound and name unchanged");
+    {
+      directory.getChildFile("BROKEN.xml").replaceWithText("<not closed");
+      directory.getChildFile("EMPTY.xml")
+          .replaceWithText("<Parameters></Parameters>");
+      directory.getChildFile("WRONG.xml").replaceWithText("<Other/>");
+
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+      presets.selectPreset(indexOfPreset(presets, "DUSTY BASS"));
+
+      for (const auto *name : {"BROKEN", "EMPTY", "WRONG"}) {
+        int broken = -1;
+        for (int i = presets.getNumFactoryPresets(); i < presets.getNumPresets();
+             ++i)
+          if (presets.getName(i) == name)
+            broken = i;
+
+        expect(broken >= 0);
+        presets.selectPreset(broken);
+        expectEquals(presets.getCurrentName(), juce::String("DUSTY BASS"));
+        expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), 420.0f,
+                                  0.5f);
+      }
+    }
+
+    beginTest("restoring an unknown name shows CUSTOM");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+      presets.restoreFromStateName("GONE");
+      expectEquals(presets.getCurrentName(), juce::String("CUSTOM"));
+      expectEquals(presets.getCurrentIndex(), -1);
+
+      presets.restoreFromStateName("fifth drone");
+      expectEquals(presets.getCurrentName(), juce::String("FIFTH DRONE"));
+    }
+
+    beginTest("the change callback fires and can be cleared");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+      int calls = 0;
+      presets.setPresetChangedCallback([&calls] { ++calls; });
+      presets.next();
+      expectEquals(calls, 1);
+      presets.setPresetChangedCallback(nullptr);
+      presets.next();
+      expectEquals(calls, 1);
+    }
+
+    directory.deleteRecursively();
+  }
+};
+
+//==============================================================================
+class MidiLearnTests : public juce::UnitTest {
+public:
+  MidiLearnTests() : juce::UnitTest("MidiLearn", "Dusty") {}
+
+  static juce::MidiBuffer cc(int controller, int value) {
+    juce::MidiBuffer buffer;
+    buffer.addEvent(juce::MidiMessage::controllerEvent(1, controller, value),
+                    0);
+    return buffer;
+  }
+
+  void runTest() override {
+    beginTest("a learned controller drives the parameter");
+    {
+      TestProcessor processor;
+      MidiLearn learn(processor);
+
+      learn.startLearning("CUTOFF");
+      expect(learn.isLearning("CUTOFF"));
+      learn.process(cc(74, 10));
+      expect(!learn.isLearningAny());
+      expectEquals(learn.getControllerFor("CUTOFF"), 74);
+
+      learn.process(cc(74, 0));
+      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), 20.0f,
+                                0.01f);
+      learn.process(cc(74, 127));
+      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"),
+                                20000.0f, 0.5f);
+    }
+
+    beginTest("the learning message itself does not move the parameter");
+    {
+      TestProcessor processor;
+      MidiLearn learn(processor);
+      learn.startLearning("CUTOFF");
+      learn.process(cc(1, 127));
+      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), 2000.0f,
+                                0.5f);
+    }
+
+    beginTest("one controller per parameter and one parameter per controller");
+    {
+      TestProcessor processor;
+      MidiLearn learn(processor);
+
+      learn.startLearning("CUTOFF");
+      learn.process(cc(10, 0));
+      learn.startLearning("CUTOFF");
+      learn.process(cc(11, 0));
+      expectEquals(learn.getControllerFor("CUTOFF"), 11);
+
+      learn.startLearning("RESONANCE");
+      learn.process(cc(11, 0));
+      expectEquals(learn.getControllerFor("RESONANCE"), 11);
+      expectEquals(learn.getControllerFor("CUTOFF"), -1);
+    }
+
+    beginTest("channel-mode controllers are never learned or applied");
+    {
+      TestProcessor processor;
+      MidiLearn learn(processor);
+      learn.startLearning("CUTOFF");
+      learn.process(cc(123, 0)); // all notes off
+      expect(learn.isLearning("CUTOFF"));
+      expectEquals(learn.getControllerFor("CUTOFF"), -1);
+    }
+
+    beginTest("choice parameters follow the controller range");
+    {
+      TestProcessor processor;
+      MidiLearn learn(processor);
+      learn.startLearning("WAVE_A");
+      learn.process(cc(20, 0));
+      learn.process(cc(20, 127));
+      expectEquals(plainValue(processor.apvts, "WAVE_A"),
+                   (float)(DustyOscillator::numWaveforms - 1));
+      learn.process(cc(20, 0));
+      expectEquals(plainValue(processor.apvts, "WAVE_A"), 0.0f);
+    }
+
+    beginTest("clear and cancel");
+    {
+      TestProcessor processor;
+      MidiLearn learn(processor);
+      learn.startLearning("MIX");
+      learn.process(cc(5, 0));
+      learn.clear("MIX");
+      expectEquals(learn.getControllerFor("MIX"), -1);
+
+      learn.startLearning("MIX");
+      learn.cancelLearning();
+      learn.process(cc(5, 64));
+      expectEquals(learn.getControllerFor("MIX"), -1);
+    }
+
+    beginTest("mappings survive a save and restore");
+    {
+      TestProcessor processor;
+      MidiLearn learn(processor);
+      learn.startLearning("CUTOFF_B");
+      learn.process(cc(21, 0));
+      learn.startLearning("TIDE");
+      learn.process(cc(22, 0));
+
+      const auto saved = learn.toValueTree();
+
+      MidiLearn other(processor);
+      other.restore(saved);
+      expectEquals(other.getControllerFor("CUTOFF_B"), 21);
+      expectEquals(other.getControllerFor("TIDE"), 22);
+
+      other.restore(juce::ValueTree()); // a project without mappings
+      expectEquals(other.getControllerFor("TIDE"), -1);
+    }
+  }
+};
+
+EngineTests engineTests;
+MixModulatorTests mixModulatorTests;
+OvertoneTests overtoneTests;
+VoiceTests voiceTests;
+PresetTests presetTests;
+PresetAuditTests presetAuditTests;
+MidiLearnTests midiLearnTests;
+
+} // namespace
+
+int main() {
+  juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
+  juce::UnitTestRunner runner;
+  runner.setAssertOnFailure(false);
+  runner.runTestsInCategory("Dusty");
+
+  int failures = 0;
+
+  for (int i = 0; i < runner.getNumResults(); ++i)
+    failures += runner.getResult(i)->failures;
+
+  return failures == 0 ? 0 : 1;
+}

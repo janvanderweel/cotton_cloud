@@ -14,12 +14,24 @@
 #include <JuceHeader.h>
 
 #include <array>
+#include <cmath>
+#include <vector>
 
 /** Simple free-running oscillator with a selectable waveform and PolyBLEP
     anti-aliasing on the discontinuous shapes. */
 class DustyOscillator {
 public:
-  enum Waveform { sine = 0, triangle, saw, square, numWaveforms };
+  /** The order matches dusty::waveformLabels(). Add new shapes at the end. */
+  enum Waveform {
+    sine = 0,
+    triangle,
+    saw,
+    square,
+    sharkTooth, // a triangle leaning towards a saw, like the Minimoog's
+    widePulse,  // 1:3
+    narrowPulse, // 1:4
+    numWaveforms
+  };
 
   void prepare(double newSampleRate);
   void reset() { phase = 0.0; }
@@ -30,11 +42,22 @@ public:
   float getNextSample();
   float getNominalRms() const;
 
+  /** True when the last sample completed a cycle. wrapFraction() then says
+      how far into the next cycle that sample ended, in samples. */
+  bool didWrap() const { return wrapped; }
+  double wrapFraction() const { return increment > 0.0 ? phase / increment : 0.0; }
+
+  double getPhase() const { return phase; }
+  double getIncrement() const { return increment; }
+  void setPhase(double newPhase) { phase = newPhase - std::floor(newPhase); }
+
 private:
   static float polyBlep(float t, float dt);
+  static float pulse(float t, float dt, float width);
 
   double phase = 0.0;
   double increment = 0.0;
+  bool wrapped = false;
   double sampleRate = 44100.0;
   int waveform = saw;
 };
@@ -63,6 +86,9 @@ public:
 
   float getNextSample();
   float getLevelCompensation(float baseRms) const;
+
+  /** Puts every partial back in phase with a fundamental at this phase. */
+  void lockToFundamental(double fundamentalPhase);
 
 private:
   void updateGains();
@@ -128,6 +154,17 @@ struct LayerSettings {
   float overtoneBalance = 0.5f;
   int overtoneCount = OvertoneGenerator::numPartials;
   float noise = 0.0f;
+  int tune = 0;            // semitones
+  float fine = 0.0f;       // cents
+  float filterEnvelope = 0.0f; // -1..1, scales the envelope sweep
+  float keyTrack = 0.0f;   // 0..1, how much the cutoff follows the note
+  float pan = 0.0f;        // -1 (left) .. 1 (right)
+};
+
+/** Shared by every voice so a new note can glide from the previous one. */
+struct GlideContext {
+  double lastFrequency = 0.0;
+  float timeSeconds = 0.0f;
 };
 
 class SynthVoice : public juce::SynthesiserVoice {
@@ -148,8 +185,22 @@ public:
   void renderNextBlock(juce::AudioBuffer<float> &outputBuffer, int startSample,
                        int numSamples) override;
 
+  /** Moves a sounding note to another pitch without restarting it. */
+  void glideToNote(int midiNoteNumber);
+
+  void setGlideContext(GlideContext *context) { glide = context; }
+
+  /** Layer B restarts its cycle whenever layer A does. */
+  void setSyncEnabled(bool shouldSync) { syncEnabled = shouldSync; }
+
   void updateLayer(int layerIndex, const LayerSettings &settings);
   void setVelocitySensitivity(float amplitude, float filter);
+  /** Pitch offset of layer B, in semitones, ramped across the block. */
+  void setPitchModRamp(float startSemitones, float endSemitones) {
+    pitchModStart = startSemitones;
+    pitchModEnd = endSemitones;
+  }
+
   void setMixRamp(float startMix, float endMix) {
     mixStart = juce::jlimit(0.0f, 1.0f, startMix);
     mixEnd = juce::jlimit(0.0f, 1.0f, endMix);
@@ -162,15 +213,36 @@ private:
     NoiseGenerator noise;
     juce::dsp::LadderFilter<float> filter;
     juce::ADSR adsr;
+    juce::ADSR filterAdsr; // same shape as adsr, drives the cutoff sweep
     juce::ADSR::Parameters adsrParams;
     int waveform = DustyOscillator::saw;
     float cutoff = 2000.0f;
     float resonance = 0.1f;
     float appliedFilterCutoff = -1.0f;
     float currentLevelCompensation = 1.0f;
+    float drift = 1.0f;
+    float tuneSemitones = 0.0f;
+    double tuneRatio = 1.0;
+    float filterEnvAmount = 0.0f;
+    float keyTrack = 0.0f;
+    float filterEnvelope = 0.0f;
+    float glideOffsetSemitones = 0.0f;
+    int glideSamplesLeft = 0;
+    float pitchModSemitones = 0.0f;
+    std::array<float, 2> panGains{{1.0f, 1.0f}}; // applied, left and right
+    std::array<float, 2> targetPanGains{{1.0f, 1.0f}};
   };
 
   void updateFilterCutoff(Layer &layer);
+  void applyFrequencies();
+  void applyFrequency(Layer &layer);
+  void startGlide(double fromFrequency);
+
+  /** Renders up to maxBlockSize samples. Returns true while any layer's
+      envelope is still running. */
+  bool renderChunk(juce::AudioBuffer<float> &outputBuffer, int startSample,
+                   int numSamples, int numChannels, float startMix,
+                   float endMix, float startPitchMod, float endPitchMod);
 
   std::array<Layer, numLayers> layers;
 
@@ -178,12 +250,53 @@ private:
   juce::AudioBuffer<float> layerBuffer;
   juce::AudioBuffer<float> postFilterOvertoneBuffer;
 
+  GlideContext *glide = nullptr;
+  bool syncEnabled = false;
+  bool masterRendered = false;
+  std::vector<float> syncFraction; // per sample of the chunk, -1 = no wrap
+  double sampleRate = 44100.0;
+  double bendRatio = 1.0;
+  float keyOffsetOctaves = 0.0f; // the note relative to middle C
+
+  int maxBlockSize = 0;
+  int numPreparedChannels = 0;
+  double baseFrequency = 440.0;
+
   float mixStart = 0.5f;
   float mixEnd = 0.5f;
+  float pitchModStart = 0.0f;
+  float pitchModEnd = 0.0f;
   float noteVelocity = 1.0f;
   float velocityAmplitudeSensitivity = 1.0f;
   float velocityFilterSensitivity = 0.25f;
   juce::Random random;
 
   bool isPrepared = false;
+};
+
+/** A synthesiser with an optional monophonic mode. Notes played while another
+    is held glide to the new pitch without retriggering the envelopes, and
+    releasing the newest note returns to the previous one still held. */
+class DustySynthesiser : public juce::Synthesiser {
+public:
+  void addDustyVoice();
+
+  void setMono(bool shouldBeMono);
+  bool isMono() const { return mono; }
+
+  void setGlideTime(float seconds) { glide.timeSeconds = seconds; }
+
+  void noteOn(int midiChannel, int midiNoteNumber, float velocity) override;
+  void noteOff(int midiChannel, int midiNoteNumber, float velocity,
+               bool allowTailOff) override;
+  void allNotesOff(int midiChannel, bool allowTailOff) override;
+
+private:
+  SynthVoice *findKeyDownVoice(int midiChannel) const;
+  void removeHeld(int midiNoteNumber);
+
+  GlideContext glide;
+  bool mono = false;
+  std::array<int, 32> heldNotes{};
+  int numHeld = 0;
 };

@@ -14,8 +14,12 @@
 
 class WaveSelector : public juce::Component {
 public:
+  /** Waveform selectors show only the shape glyphs; the display names the
+      selected one. Other selectors show their labels as text. */
+  enum class Style { waveGlyphs, labels };
+
   WaveSelector(juce::RangedAudioParameter &parameter,
-               juce::StringArray labelsToUse);
+               juce::StringArray labelsToUse, Style styleToUse = Style::labels);
   ~WaveSelector() override = default;
 
   void paint(juce::Graphics &) override;
@@ -28,10 +32,14 @@ public:
 
   std::function<void(int)> onSelectionChanged;
 
+  /** Called on a right click (or control-click). */
+  std::function<void()> onContextMenu;
+
 private:
   int indexAt(juce::Point<int> position) const;
 
   juce::StringArray labels;
+  Style style;
   juce::ParameterAttachment attachment;
   int selected = 0;
   int hovered = -1;

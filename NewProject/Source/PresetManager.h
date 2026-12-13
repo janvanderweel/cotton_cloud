@@ -6,6 +6,10 @@
     Factory presets plus user presets stored as XML in the user's
     Application Support folder.
 
+    Every preset is a set of plain parameter values keyed by parameter ID.
+    Anything a preset does not mention takes the parameter's default, so
+    adding a parameter never shifts existing presets.
+
   ==============================================================================
 */
 
@@ -14,6 +18,7 @@
 #include <JuceHeader.h>
 
 #include <functional>
+#include <utility>
 #include <vector>
 
 class PresetManager {
@@ -21,7 +26,12 @@ public:
   explicit PresetManager(juce::AudioProcessorValueTreeState &stateToUse);
 
   int getNumPresets() const;
+  int getNumFactoryPresets() const;
   juce::String getName(int index) const;
+
+  /** The menu section a factory preset belongs to; empty for user presets
+      and for INIT. */
+  juce::String getGroup(int index) const;
   juce::String getCurrentName() const;
   int getCurrentIndex() const;
   bool currentIsUserPreset() const;
@@ -39,53 +49,46 @@ public:
   /** The next free "USER nn" name, used to pre-fill the save dialog. */
   juce::String suggestUserName() const;
 
-  /** Called after the host restores a state, to bring the name back. */
+  /** Called after the host restores a state, to bring the name back. A name
+      that matches no preset is shown as CUSTOM. */
   void restoreFromStateName(const juce::String &name);
 
-  std::function<void()> onPresetChanged;
+  /** The callback may run on any thread. Setting it blocks until a call in
+      progress has finished, so it is safe to clear from a destructor. */
+  void setPresetChangedCallback(std::function<void()> newCallback);
 
   static juce::File getUserPresetDirectory();
 
-  static constexpr int numFactoryPresets = 20;
-
 private:
-  static constexpr int numParameters = 31;
-
-  struct Values {
-    float waveA, waveB;
-    float attackA, decayA, sustainA, releaseA;
-    float cutoffA, resonanceA, overtoneA, brightA, balanceA, countA, noiseA;
-    float attackB, decayB, sustainB, releaseB;
-    float cutoffB, resonanceB, overtoneB, brightB, balanceB, countB, noiseB;
-    float mix;
-    float mixDepth = 0.0f;
-    float mixRate = 3.0f;
-    float mixRandom = 0.0f;
-    float velocityAmp = 1.0f;
-    float velocityFilter = 0.25f;
-    float tide = 0.0f;
-  };
+  using ParameterValues = std::vector<std::pair<juce::String, float>>;
 
   struct Entry {
     juce::String name;
+    juce::String group;
     bool isUser = false;
     juce::File file;
-    Values values{};
+    ParameterValues values; // factory presets only
   };
 
   void rebuildList();
-  void applyValues(const Values &);
-  void applyUserPreset(const juce::File &);
+  void applyValues(const ParameterValues &overrides);
+  bool applyUserPreset(const juce::File &);
   void setCurrent(int index);
   int indexOfName(const juce::String &name) const;
   juce::String makeUniqueName(const juce::String &requested) const;
   void notify();
 
   juce::AudioProcessorValueTreeState &apvts;
+
+  // guards presets, currentIndex and currentName, which the host and the
+  // message thread both touch
+  mutable juce::CriticalSection stateLock;
   std::vector<Entry> presets;
   int currentIndex = 0;
   juce::String currentName{"INIT"};
-  mutable juce::CriticalSection nameLock;
+
+  juce::CriticalSection callbackLock;
+  std::function<void()> onPresetChanged;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PresetManager)
 };

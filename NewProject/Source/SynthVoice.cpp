@@ -14,10 +14,43 @@
 
 namespace {
 
+constexpr float pitchBendRangeSemitones = 2.0f;
+
+/** Maps the 14-bit wheel position (8192 = centre) to semitones. */
+float pitchBendFromWheel(int wheelPosition) {
+  return ((float)wheelPosition - 8192.0f) / 8192.0f * pitchBendRangeSemitones;
+}
+
 constexpr float preFilterOvertoneShare = 0.85f;
 constexpr float postFilterOvertoneShare = 0.15f;
 constexpr float overtoneSmoothingCoefficient = 0.0025f;
 constexpr float parameterChangeTolerance = 1.0e-6f;
+
+// where the shark-tooth peaks: 0.5 is a triangle, 1.0 a saw
+constexpr float sharkToothPeak = 0.75f;
+constexpr float widePulseWidth = 1.0f / 3.0f;
+constexpr float narrowPulseWidth = 0.25f;
+
+// how far the filter envelope can sweep the cutoff at full amount
+constexpr float filterEnvelopeOctaves = 5.0f;
+
+// the filter envelope and cutoff are updated this often
+constexpr int controlStep = 16;
+// glide steps are this long; overtone gains are recomputed at each one
+constexpr int glideStep = 32;
+
+// TIDE sweeps the pitch of this layer, which is what moves a hard sync
+constexpr size_t tidePitchLayer = 1;
+
+/** Equal-power pan with unity gain at the centre, so a centred layer is as
+    loud as before panning existed. */
+std::array<float, 2> panGains(float pan) {
+  const float angle =
+      (juce::jlimit(-1.0f, 1.0f, pan) + 1.0f) * juce::MathConstants<float>::pi *
+      0.25f;
+  const float scale = juce::MathConstants<float>::sqrt2;
+  return {{scale * std::cos(angle), scale * std::sin(angle)}};
+}
 
 bool parametersDiffer(float a, float b) {
   return std::abs(a - b) > parameterChangeTolerance;
@@ -53,6 +86,15 @@ float DustyOscillator::polyBlep(float t, float dt) {
   return 0.0f;
 }
 
+float DustyOscillator::pulse(float t, float dt, float width) {
+  const float shifted = std::fmod(t + 1.0f - width, 1.0f);
+  const float value = (t < width ? 1.0f : -1.0f) + polyBlep(t, dt) -
+                      polyBlep(shifted, dt);
+
+  // remove the DC offset a narrow pulse carries
+  return value - (2.0f * width - 1.0f);
+}
+
 float DustyOscillator::getNextSample() {
   const auto t = (float)phase;
   const auto dt = (float)increment;
@@ -72,8 +114,21 @@ float DustyOscillator::getNextSample() {
     break;
 
   case square:
-    value = (t < 0.5f ? 1.0f : -1.0f) + polyBlep(t, dt) -
-            polyBlep(std::fmod(t + 0.5f, 1.0f), dt);
+    value = pulse(t, dt, 0.5f);
+    break;
+
+  case sharkTooth:
+    value = t < sharkToothPeak
+                ? -1.0f + 2.0f * t / sharkToothPeak
+                : 1.0f - 2.0f * (t - sharkToothPeak) / (1.0f - sharkToothPeak);
+    break;
+
+  case widePulse:
+    value = pulse(t, dt, widePulseWidth);
+    break;
+
+  case narrowPulse:
+    value = pulse(t, dt, narrowPulseWidth);
     break;
 
   default:
@@ -81,7 +136,8 @@ float DustyOscillator::getNextSample() {
   }
 
   phase += increment;
-  if (phase >= 1.0)
+  wrapped = phase >= 1.0;
+  if (wrapped)
     phase -= 1.0;
 
   return value;
@@ -93,9 +149,14 @@ float DustyOscillator::getNominalRms() const {
     return 0.70710678f;
   case triangle:
   case saw:
+  case sharkTooth:
     return 0.57735027f;
   case square:
     return 1.0f;
+  case widePulse: // sqrt(1 - (2w - 1)^2) once the DC offset is removed
+    return 0.94280904f;
+  case narrowPulse:
+    return 0.86602540f;
   default:
     return 0.70710678f;
   }
@@ -222,6 +283,13 @@ float OvertoneGenerator::getNextSample() {
   return audible ? sum * currentAmount : 0.0f;
 }
 
+void OvertoneGenerator::lockToFundamental(double fundamentalPhase) {
+  for (int i = 0; i < numPartials; ++i) {
+    const double phase = fundamentalPhase * (double)(i + 2);
+    phases[(size_t)i] = phase - std::floor(phase);
+  }
+}
+
 float OvertoneGenerator::getLevelCompensation(float baseRms) const {
   const float basePower = baseRms * baseRms;
   float overtonePower = 0.0f;
@@ -313,39 +381,91 @@ bool SynthVoice::canPlaySound(juce::SynthesiserSound *sound) {
 void SynthVoice::startNote(int midiNoteNumber, float velocity,
                            juce::SynthesiserSound *sound,
                            int currentPitchWheelPosition) {
-  juce::ignoreUnused(sound, currentPitchWheelPosition);
+  juce::ignoreUnused(sound);
   noteVelocity = juce::jlimit(0.0f, 1.0f, velocity);
-
-  const auto frequency =
-      juce::MidiMessage::getMidiNoteInHertz(midiNoteNumber);
+  baseFrequency = juce::MidiMessage::getMidiNoteInHertz(midiNoteNumber);
+  keyOffsetOctaves = (float)std::log2(baseFrequency / 261.6256);
+  bendRatio = std::exp2((double)pitchBendFromWheel(currentPitchWheelPosition) /
+                        12.0);
 
   for (auto &layer : layers) {
     // a touch of per-note drift keeps the two layers from sounding sterile
-    const auto drift =
-        1.0f + (random.nextFloat() - 0.5f) * 0.006f;
+    layer.drift = 1.0f + (random.nextFloat() - 0.5f) * 0.006f;
+    layer.glideOffsetSemitones = 0.0f;
+    layer.glideSamplesLeft = 0;
+    layer.panGains = layer.targetPanGains;
+  }
 
-    layer.oscillator.setFrequency(frequency * drift);
+  layers[tidePitchLayer].pitchModSemitones = pitchModStart;
+
+  const double previousFrequency = glide != nullptr ? glide->lastFrequency : 0.0;
+  if (glide != nullptr)
+    glide->lastFrequency = baseFrequency;
+
+  startGlide(previousFrequency);
+  applyFrequencies();
+
+  for (auto &layer : layers) {
     layer.oscillator.reset();
-    layer.overtones.setFrequency(frequency * drift);
     layer.overtones.reset();
     layer.currentLevelCompensation = 1.0f;
     layer.noise.reset();
     layer.filter.reset();
+    layer.filterEnvelope = 0.0f;
     updateFilterCutoff(layer);
     layer.adsr.reset();
     layer.adsr.noteOn();
+    layer.filterAdsr.reset();
+    layer.filterAdsr.noteOn();
   }
+}
+
+void SynthVoice::startGlide(double fromFrequency) {
+  if (glide == nullptr || glide->timeSeconds <= 0.0f || fromFrequency <= 0.0)
+    return;
+
+  const auto offset = (float)(12.0 * std::log2(fromFrequency / baseFrequency));
+  const int samples = juce::jmax(1, (int)(glide->timeSeconds * sampleRate));
+
+  for (auto &layer : layers) {
+    layer.glideOffsetSemitones = offset;
+    layer.glideSamplesLeft = samples;
+  }
+}
+
+void SynthVoice::glideToNote(int midiNoteNumber) {
+  // the pitch the layers are at right now, glide included
+  const double currentFrequency =
+      baseFrequency * std::exp2((double)layers[0].glideOffsetSemitones / 12.0);
+
+  baseFrequency = juce::MidiMessage::getMidiNoteInHertz(midiNoteNumber);
+  keyOffsetOctaves = (float)std::log2(baseFrequency / 261.6256);
+
+  if (glide != nullptr)
+    glide->lastFrequency = baseFrequency;
+
+  for (auto &layer : layers) {
+    layer.glideOffsetSemitones = 0.0f;
+    layer.glideSamplesLeft = 0;
+  }
+
+  startGlide(currentFrequency);
+  applyFrequencies();
 }
 
 void SynthVoice::stopNote(float velocity, bool allowTailOff) {
   juce::ignoreUnused(velocity);
 
-  for (auto &layer : layers)
+  for (auto &layer : layers) {
     layer.adsr.noteOff();
+    layer.filterAdsr.noteOff();
+  }
 
   if (!allowTailOff) {
-    for (auto &layer : layers)
+    for (auto &layer : layers) {
       layer.adsr.reset();
+      layer.filterAdsr.reset();
+    }
     clearCurrentNote();
   }
 }
@@ -355,22 +475,42 @@ void SynthVoice::controllerMoved(int controllerNumber, int newControllerValue) {
 }
 
 void SynthVoice::pitchWheelMoved(int newPitchWheelValue) {
-  juce::ignoreUnused(newPitchWheelValue);
+  bendRatio =
+      std::exp2((double)pitchBendFromWheel(newPitchWheelValue) / 12.0);
+  applyFrequencies();
 }
 
-void SynthVoice::prepareToPlay(double sampleRate, int samplesPerBlock,
+void SynthVoice::applyFrequency(Layer &layer) {
+  const double frequency =
+      baseFrequency * layer.drift * bendRatio * layer.tuneRatio *
+      std::exp2((double)(layer.glideOffsetSemitones +
+                         layer.pitchModSemitones) /
+                12.0);
+
+  layer.oscillator.setFrequency(frequency);
+  layer.overtones.setFrequency(frequency);
+}
+
+void SynthVoice::applyFrequencies() {
+  for (auto &layer : layers)
+    applyFrequency(layer);
+}
+
+void SynthVoice::prepareToPlay(double newSampleRate, int samplesPerBlock,
                                int outputChannels) {
+  sampleRate = newSampleRate;
+
   juce::dsp::ProcessSpec spec;
   spec.maximumBlockSize = (juce::uint32)samplesPerBlock;
-  spec.sampleRate = sampleRate;
-  spec.numChannels = (juce::uint32)outputChannels;
+  spec.sampleRate = newSampleRate;
+  spec.numChannels = (juce::uint32)juce::jmax(1, outputChannels);
 
   for (auto &layer : layers) {
-    layer.oscillator.prepare(sampleRate);
+    layer.oscillator.prepare(newSampleRate);
     layer.oscillator.setWaveform(DustyOscillator::saw);
 
-    layer.overtones.prepare(sampleRate);
-    layer.noise.prepare(sampleRate);
+    layer.overtones.prepare(newSampleRate);
+    layer.noise.prepare(newSampleRate);
 
     layer.filter.prepare(spec);
     layer.filter.setMode(juce::dsp::LadderFilterMode::LPF24);
@@ -379,15 +519,23 @@ void SynthVoice::prepareToPlay(double sampleRate, int samplesPerBlock,
     layer.appliedFilterCutoff = -1.0f;
     updateFilterCutoff(layer);
 
-    layer.adsr.setSampleRate(sampleRate);
+    layer.adsr.setSampleRate(newSampleRate);
+    layer.filterAdsr.setSampleRate(newSampleRate);
     layer.adsrParams = {0.1f, 0.1f, 1.0f, 0.4f};
     layer.adsr.setParameters(layer.adsrParams);
+    layer.filterAdsr.setParameters(layer.adsrParams);
   }
 
-  synthBuffer.setSize(outputChannels, samplesPerBlock, false, false, true);
-  layerBuffer.setSize(outputChannels, samplesPerBlock, false, false, true);
-  postFilterOvertoneBuffer.setSize(outputChannels, samplesPerBlock, false,
-                                   false, true);
+  maxBlockSize = juce::jmax(1, samplesPerBlock);
+  numPreparedChannels = juce::jmax(1, outputChannels);
+
+  synthBuffer.setSize(numPreparedChannels, maxBlockSize);
+  layerBuffer.setSize(numPreparedChannels, maxBlockSize);
+  postFilterOvertoneBuffer.setSize(numPreparedChannels, maxBlockSize);
+  synthBuffer.clear();
+  layerBuffer.clear();
+  postFilterOvertoneBuffer.clear();
+  syncFraction.assign((size_t)maxBlockSize, -1.0f);
 
   isPrepared = true;
 }
@@ -397,13 +545,36 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float> &outputBuffer,
   if (!isPrepared || !isVoiceActive())
     return;
 
-  const int numOutputChannels = outputBuffer.getNumChannels();
+  const int numChannels =
+      juce::jmin(outputBuffer.getNumChannels(), numPreparedChannels);
 
-  synthBuffer.setSize(numOutputChannels, numSamples, false, false, true);
-  synthBuffer.clear();
-  layerBuffer.setSize(numOutputChannels, numSamples, false, false, true);
-  postFilterOvertoneBuffer.setSize(numOutputChannels, numSamples, false, false,
-                                   true);
+  // hosts may send blocks larger than the size announced in prepareToPlay,
+  // so work in chunks that fit the preallocated buffers
+  bool anyEnvelopeActive = false;
+
+  for (int done = 0; done < numSamples; done += maxBlockSize) {
+    const int chunk = juce::jmin(maxBlockSize, numSamples - done);
+    const float startPosition = (float)done / (float)numSamples;
+    const float endPosition = (float)(done + chunk) / (float)numSamples;
+
+    anyEnvelopeActive |= renderChunk(
+        outputBuffer, startSample + done, chunk, numChannels,
+        juce::jmap(startPosition, mixStart, mixEnd),
+        juce::jmap(endPosition, mixStart, mixEnd),
+        juce::jmap(startPosition, pitchModStart, pitchModEnd),
+        juce::jmap(endPosition, pitchModStart, pitchModEnd));
+  }
+
+  if (!anyEnvelopeActive)
+    clearCurrentNote();
+}
+
+bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
+                             int startSample, int numSamples, int numChannels,
+                             float startMix, float endMix, float startPitchMod,
+                             float endPitchMod) {
+  synthBuffer.clear(0, numSamples);
+  masterRendered = false;
 
   bool anyEnvelopeActive = false;
 
@@ -415,26 +586,90 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float> &outputBuffer,
 
     anyEnvelopeActive = true;
 
-    layerBuffer.clear();
-    postFilterOvertoneBuffer.clear();
+    const bool isMaster = layerIndex == 0;
+    const bool isSlave = layerIndex == 1 && syncEnabled && masterRendered;
+
+    auto *layerData = layerBuffer.getWritePointer(0);
+    auto *postData = postFilterOvertoneBuffer.getWritePointer(0);
 
     for (int sample = 0; sample < numSamples; ++sample) {
+      bool pitchChanged = false;
+
+      if (layer.glideSamplesLeft > 0 && sample % glideStep == 0) {
+        const int step = juce::jmin(glideStep, layer.glideSamplesLeft);
+        layer.glideOffsetSemitones *=
+            1.0f - (float)step / (float)layer.glideSamplesLeft;
+        layer.glideSamplesLeft -= step;
+
+        if (layer.glideSamplesLeft == 0)
+          layer.glideOffsetSemitones = 0.0f;
+
+        pitchChanged = true;
+      }
+
+      if (layerIndex == (int)tidePitchLayer && sample % glideStep == 0) {
+        const float semitones = juce::jmap((float)sample / (float)numSamples,
+                                           startPitchMod, endPitchMod);
+
+        if (parametersDiffer(semitones, layer.pitchModSemitones)) {
+          layer.pitchModSemitones = semitones;
+          pitchChanged = true;
+        }
+      }
+
+      if (pitchChanged)
+        applyFrequency(layer);
+
       const auto overtone = layer.overtones.getNextSample();
-      const auto value = layer.oscillator.getNextSample() +
-                         preFilterOvertoneShare * overtone +
-                         layer.noise.getNextSample();
-      for (int channel = 0; channel < numOutputChannels; ++channel) {
-        layerBuffer.setSample(channel, sample, value);
-        postFilterOvertoneBuffer.setSample(
-            channel, sample, postFilterOvertoneShare * overtone);
+      layerData[sample] = layer.oscillator.getNextSample() +
+                          preFilterOvertoneShare * overtone +
+                          layer.noise.getNextSample();
+      postData[sample] = postFilterOvertoneShare * overtone;
+
+      if (isMaster)
+        syncFraction[(size_t)sample] =
+            layer.oscillator.didWrap() ? (float)layer.oscillator.wrapFraction()
+                                       : -1.0f;
+
+      if (isSlave && syncFraction[(size_t)sample] >= 0.0f) {
+        // restart the cycle, keeping the sub-sample position of the reset
+        layer.oscillator.setPhase((double)syncFraction[(size_t)sample] *
+                                  layer.oscillator.getIncrement());
+        layer.overtones.lockToFundamental(layer.oscillator.getPhase());
       }
     }
 
-    juce::dsp::AudioBlock<float> layerBlock(layerBuffer);
-    layer.filter.process(
-        juce::dsp::ProcessContextReplacing<float>(layerBlock));
+    if (isMaster)
+      masterRendered = true;
 
-    for (int channel = 0; channel < numOutputChannels; ++channel)
+    // every channel carries the same signal
+    for (int channel = 1; channel < numChannels; ++channel) {
+      juce::FloatVectorOperations::copy(layerBuffer.getWritePointer(channel),
+                                        layerData, numSamples);
+      juce::FloatVectorOperations::copy(
+          postFilterOvertoneBuffer.getWritePointer(channel), postData,
+          numSamples);
+    }
+
+    juce::dsp::AudioBlock<float> layerBlock(layerBuffer);
+    auto activeBlock =
+        layerBlock.getSubsetChannelBlock(0, (size_t)numChannels)
+            .getSubBlock(0, (size_t)numSamples);
+
+    // the cutoff follows the filter envelope in small steps
+    for (int start = 0; start < numSamples; start += controlStep) {
+      const int length = juce::jmin(controlStep, numSamples - start);
+
+      for (int i = 0; i < length; ++i)
+        layer.filterEnvelope = layer.filterAdsr.getNextSample();
+
+      updateFilterCutoff(layer);
+
+      auto part = activeBlock.getSubBlock((size_t)start, (size_t)length);
+      layer.filter.process(juce::dsp::ProcessContextReplacing<float>(part));
+    }
+
+    for (int channel = 0; channel < numChannels; ++channel)
       layerBuffer.addFrom(
           channel, 0, postFilterOvertoneBuffer.getReadPointer(channel),
           numSamples);
@@ -442,7 +677,7 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float> &outputBuffer,
     layer.adsr.applyEnvelopeToBuffer(layerBuffer, 0, numSamples);
     const float velocityGain =
         1.0f - velocityAmplitudeSensitivity * (1.0f - noteVelocity);
-    layerBuffer.applyGain(velocityGain);
+    layerBuffer.applyGain(0, numSamples, velocityGain);
 
     const float compensationStart = layer.currentLevelCompensation;
     const float compensationTarget = layer.overtones.getLevelCompensation(
@@ -453,29 +688,37 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float> &outputBuffer,
             std::pow(1.0f - overtoneSmoothingCoefficient,
                      (float)numSamples);
 
-    for (int channel = 0; channel < numOutputChannels; ++channel)
+    for (int channel = 0; channel < numChannels; ++channel)
       layerBuffer.applyGainRamp(channel, 0, numSamples, compensationStart,
                                 compensationEnd);
 
     layer.currentLevelCompensation = compensationEnd;
 
-    const auto gainStart = (layerIndex == 0) ? 1.0f - mixStart : mixStart;
-    const auto gainEnd = (layerIndex == 0) ? 1.0f - mixEnd : mixEnd;
+    const auto gainStart = (layerIndex == 0) ? 1.0f - startMix : startMix;
+    const auto gainEnd = (layerIndex == 0) ? 1.0f - endMix : endMix;
 
-    for (int channel = 0; channel < numOutputChannels; ++channel)
+    // the pan moves smoothly from the last block's position to the new one
+    for (int channel = 0; channel < numChannels; ++channel) {
+      const size_t side = (size_t)juce::jmin(channel, 1);
+      const bool stereoPan = numChannels == 2;
+      const float panStart = stereoPan ? layer.panGains[side] : 1.0f;
+      const float panEnd = stereoPan ? layer.targetPanGains[side] : 1.0f;
+
       synthBuffer.addFromWithRamp(channel, 0,
                                   layerBuffer.getReadPointer(channel),
-                                  numSamples, gainStart, gainEnd);
+                                  numSamples, gainStart * panStart,
+                                  gainEnd * panEnd);
+    }
+
+    layer.panGains = layer.targetPanGains;
   }
 
-  if (!anyEnvelopeActive) {
-    clearCurrentNote();
-    return;
-  }
+  if (anyEnvelopeActive)
+    for (int channel = 0; channel < numChannels; ++channel)
+      outputBuffer.addFrom(channel, startSample, synthBuffer, channel, 0,
+                           numSamples);
 
-  for (int channel = 0; channel < numOutputChannels; ++channel)
-    outputBuffer.addFrom(channel, startSample, synthBuffer, channel, 0,
-                         numSamples);
+  return anyEnvelopeActive;
 }
 
 void SynthVoice::updateLayer(int layerIndex, const LayerSettings &settings) {
@@ -487,6 +730,18 @@ void SynthVoice::updateLayer(int layerIndex, const LayerSettings &settings) {
   if (parametersDiffer(layer.cutoff, settings.cutoff)) {
     layer.cutoff = settings.cutoff;
     updateFilterCutoff(layer);
+  }
+
+  layer.filterEnvAmount = settings.filterEnvelope;
+  layer.keyTrack = settings.keyTrack;
+  layer.targetPanGains = panGains(settings.pan);
+
+  const float tuneSemitones = (float)settings.tune + settings.fine / 100.0f;
+
+  if (parametersDiffer(layer.tuneSemitones, tuneSemitones)) {
+    layer.tuneSemitones = tuneSemitones;
+    layer.tuneRatio = std::exp2((double)tuneSemitones / 12.0);
+    applyFrequency(layer);
   }
 
   if (layer.waveform != settings.waveform) {
@@ -509,6 +764,7 @@ void SynthVoice::updateLayer(int layerIndex, const LayerSettings &settings) {
     layer.adsrParams.sustain = settings.sustain;
     layer.adsrParams.release = settings.release;
     layer.adsr.setParameters(layer.adsrParams);
+    layer.filterAdsr.setParameters(layer.adsrParams);
   }
 
   if (parametersDiffer(layer.resonance, settings.resonance)) {
@@ -533,11 +789,100 @@ void SynthVoice::setVelocitySensitivity(float amplitude, float filter) {
 
 void SynthVoice::updateFilterCutoff(Layer &layer) {
   const float offsetOctaves =
-      (noteVelocity - 0.5f) * 4.0f * velocityFilterSensitivity;
+      (noteVelocity - 0.5f) * 4.0f * velocityFilterSensitivity +
+      layer.keyTrack * keyOffsetOctaves +
+      layer.filterEnvAmount * layer.filterEnvelope * filterEnvelopeOctaves;
   const float cutoff =
       juce::jlimit(20.0f, 20000.0f, layer.cutoff * std::exp2(offsetOctaves));
   if (parametersDiffer(cutoff, layer.appliedFilterCutoff)) {
     layer.filter.setCutoffFrequencyHz(cutoff);
     layer.appliedFilterCutoff = cutoff;
   }
+}
+
+//==============================================================================
+void DustySynthesiser::addDustyVoice() {
+  auto *voice = new SynthVoice();
+  voice->setGlideContext(&glide);
+  addVoice(voice);
+}
+
+void DustySynthesiser::setMono(bool shouldBeMono) {
+  if (shouldBeMono == mono)
+    return;
+
+  mono = shouldBeMono;
+  numHeld = 0;
+}
+
+SynthVoice *DustySynthesiser::findKeyDownVoice(int midiChannel) const {
+  for (int i = 0; i < getNumVoices(); ++i)
+    if (auto *voice = dynamic_cast<SynthVoice *>(getVoice(i)))
+      if (voice->isKeyDown() && voice->isPlayingChannel(midiChannel))
+        return voice;
+
+  return nullptr;
+}
+
+void DustySynthesiser::removeHeld(int midiNoteNumber) {
+  int kept = 0;
+
+  for (int i = 0; i < numHeld; ++i)
+    if (heldNotes[(size_t)i] != midiNoteNumber)
+      heldNotes[(size_t)kept++] = heldNotes[(size_t)i];
+
+  numHeld = kept;
+}
+
+void DustySynthesiser::noteOn(int midiChannel, int midiNoteNumber,
+                              float velocity) {
+  if (!mono) {
+    juce::Synthesiser::noteOn(midiChannel, midiNoteNumber, velocity);
+    return;
+  }
+
+  removeHeld(midiNoteNumber);
+
+  if (numHeld == (int)heldNotes.size()) {
+    // forget the oldest note rather than refuse the new one
+    for (int i = 1; i < numHeld; ++i)
+      heldNotes[(size_t)(i - 1)] = heldNotes[(size_t)i];
+    --numHeld;
+  }
+
+  heldNotes[(size_t)numHeld++] = midiNoteNumber;
+
+  if (auto *voice = findKeyDownVoice(midiChannel))
+    voice->glideToNote(midiNoteNumber);
+  else
+    juce::Synthesiser::noteOn(midiChannel, midiNoteNumber, velocity);
+}
+
+void DustySynthesiser::noteOff(int midiChannel, int midiNoteNumber,
+                               float velocity, bool allowTailOff) {
+  if (!mono) {
+    juce::Synthesiser::noteOff(midiChannel, midiNoteNumber, velocity,
+                               allowTailOff);
+    return;
+  }
+
+  const bool wasNewest =
+      numHeld > 0 && heldNotes[(size_t)(numHeld - 1)] == midiNoteNumber;
+  removeHeld(midiNoteNumber);
+
+  auto *voice = findKeyDownVoice(midiChannel);
+
+  if (voice == nullptr)
+    return;
+
+  if (numHeld == 0)
+    juce::Synthesiser::noteOff(midiChannel, voice->getCurrentlyPlayingNote(),
+                               velocity, allowTailOff);
+  else if (wasNewest)
+    voice->glideToNote(heldNotes[(size_t)(numHeld - 1)]);
+}
+
+void DustySynthesiser::allNotesOff(int midiChannel, bool allowTailOff) {
+  numHeld = 0;
+  juce::Synthesiser::allNotesOff(midiChannel, allowTailOff);
 }
