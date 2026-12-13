@@ -24,98 +24,92 @@ DustySynthAudioProcessor::DustySynthAudioProcessor()
               .withOutput("Output", juce::AudioChannelSet::stereo(), true)
 #endif
               ),
-      apvts(*this, nullptr, "Parameters", createParameterLayout()),
+      apvts(*this, nullptr, "Parameters", dusty::createParameterLayout()),
       presetManager(apvts)
 #endif
 {
   synth.addSound(new SynthSound());
 
-  for (int i = 0; i < 8; i++) {
-    synth.addVoice(new SynthVoice());
-  }
+  for (int i = 0; i < dusty::numVoices; i++)
+    synth.addDustyVoice();
+
+  layerParameters[0] = findLayerParameters("", "WAVE_A");
+  layerParameters[1] = findLayerParameters("_B", "WAVE_B");
+
+  const auto find = [this](const char *id) {
+    auto *value = apvts.getRawParameterValue(id);
+    jassert(value != nullptr);
+    return value;
+  };
+
+  mixParameter = find("MIX");
+  mixDepthParameter = find("MIX_DEPTH");
+  mixRateParameter = find("MIX_RATE");
+  mixRandomParameter = find("MIX_RANDOM");
+  velocityAmpParameter = find("VEL_AMP");
+  velocityFilterParameter = find("VEL_FILTER");
+  tideParameter = find("TIDE");
+  syncParameter = find("SYNC");
+  voiceModeParameter = find("VOICE_MODE");
+  glideParameter = find("GLIDE");
+  driveParameter = find("DRIVE");
+  tidePitchParameter = find("TIDE_PITCH");
+}
+
+DustySynthAudioProcessor::LayerParameters
+DustySynthAudioProcessor::findLayerParameters(const juce::String &suffix,
+                                              const juce::String &waveId) {
+  const auto find = [this, &suffix](const char *id) {
+    auto *value = apvts.getRawParameterValue(id + suffix);
+    jassert(value != nullptr);
+    return value;
+  };
+
+  LayerParameters p;
+  p.wave = apvts.getRawParameterValue(waveId);
+  p.attack = find("ATTACK");
+  p.decay = find("DECAY");
+  p.sustain = find("SUSTAIN");
+  p.release = find("RELEASE");
+  p.cutoff = find("CUTOFF");
+  p.resonance = find("RESONANCE");
+  p.overtone = find("OVERTONE");
+  p.overtoneBright = find("OVERTONE_BRIGHT");
+  p.overtoneBalance = find("OVERTONE_BALANCE");
+  p.overtoneCount = find("OVERTONE_COUNT");
+  p.noise = find("NOISE");
+  p.tune = find("TUNE");
+  p.fine = find("FINE");
+  p.filterEnvelope = find("FILTER_ENV");
+  p.keyTrack = find("KEY_TRACK");
+  p.pan = find("PAN");
+  return p;
+}
+
+LayerSettings
+DustySynthAudioProcessor::readLayerSettings(const LayerParameters &p) {
+  LayerSettings s;
+  s.waveform = juce::roundToInt(p.wave->load());
+  s.attack = p.attack->load();
+  s.decay = p.decay->load();
+  s.sustain = p.sustain->load();
+  s.release = p.release->load();
+  s.cutoff = p.cutoff->load();
+  s.resonance = p.resonance->load();
+  s.overtone = p.overtone->load();
+  s.overtoneBright = p.overtoneBright->load();
+  s.overtoneBalance = p.overtoneBalance->load();
+  s.overtoneCount = juce::roundToInt(p.overtoneCount->load());
+  s.noise = p.noise->load();
+  s.tune = juce::roundToInt(p.tune->load());
+  s.fine = p.fine->load();
+  s.filterEnvelope = p.filterEnvelope->load();
+  s.keyTrack = p.keyTrack->load();
+  s.pan = p.pan->load();
+  return s;
 }
 
 DustySynthAudioProcessor::~DustySynthAudioProcessor() {}
-
-juce::AudioProcessorValueTreeState::ParameterLayout
-DustySynthAudioProcessor::createParameterLayout() {
-  std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
-
-  const juce::StringArray waveChoices{"SINE", "TRIANGLE", "SAW", "SQUARE"};
-
-  params.push_back(std::make_unique<juce::AudioParameterChoice>(
-      "WAVE_A", "Wave A", waveChoices, 2)); // SAW
-  params.push_back(std::make_unique<juce::AudioParameterChoice>(
-      "WAVE_B", "Wave B", waveChoices, 0)); // SINE
-
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "ATTACK", "Attack", 0.01f, 5.0f, 0.1f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "DECAY", "Decay", 0.01f, 5.0f, 0.1f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "SUSTAIN", "Sustain", 0.0f, 1.0f, 1.0f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "RELEASE", "Release", 0.01f, 5.0f, 0.4f));
-
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "CUTOFF", "Cutoff", 20.0f, 20000.0f, 2000.0f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "RESONANCE", "Resonance", 0.0f, 1.0f, 0.1f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "OVERTONE", "Overtone", 0.0f, 1.0f, 0.0f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "OVERTONE_BRIGHT", "Overtone Bright", 0.0f, 1.0f, 0.5f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "OVERTONE_BALANCE", "Overtone Balance", 0.0f, 1.0f, 0.5f));
-  params.push_back(std::make_unique<juce::AudioParameterInt>(
-      "OVERTONE_COUNT", "Overtone Count", 1, 6, 6));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "NOISE", "Noise", 0.0f, 1.0f, 0.0f));
-
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "ATTACK_B", "Attack B", 0.01f, 5.0f, 0.1f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "DECAY_B", "Decay B", 0.01f, 5.0f, 0.1f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "SUSTAIN_B", "Sustain B", 0.0f, 1.0f, 1.0f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "RELEASE_B", "Release B", 0.01f, 5.0f, 0.4f));
-
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "CUTOFF_B", "Cutoff B", 20.0f, 20000.0f, 2000.0f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "RESONANCE_B", "Resonance B", 0.0f, 1.0f, 0.1f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "OVERTONE_B", "Overtone B", 0.0f, 1.0f, 0.0f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "OVERTONE_BRIGHT_B", "Overtone Bright B", 0.0f, 1.0f, 0.5f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "OVERTONE_BALANCE_B", "Overtone Balance B", 0.0f, 1.0f, 0.5f));
-  params.push_back(std::make_unique<juce::AudioParameterInt>(
-      "OVERTONE_COUNT_B", "Overtone Count B", 1, 6, 6));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "NOISE_B", "Noise B", 0.0f, 1.0f, 0.0f));
-
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "MIX", "Mix", 0.0f, 1.0f, 0.5f));
-
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "MIX_DEPTH", "Mix Depth", 0.0f, 1.0f, 0.0f));
-  params.push_back(std::make_unique<juce::AudioParameterChoice>(
-      "MIX_RATE", "Mix Rate", dusty::mixRateLabels(),
-      dusty::defaultMixRateIndex));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "MIX_RANDOM", "Mix Random", 0.0f, 1.0f, 0.0f));
-
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "VEL_AMP", "Velocity Amp", 0.0f, 1.0f, 1.0f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "VEL_FILTER", "Velocity Filter", 0.0f, 1.0f, 0.25f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "TIDE", "Tide", 0.0f, 1.0f, 0.0f));
-
-  return {params.begin(), params.end()};
-}
 
 const juce::String DustySynthAudioProcessor::getName() const {
   return JucePlugin_Name;
@@ -147,7 +141,7 @@ bool DustySynthAudioProcessor::isMidiEffect() const {
 
 double DustySynthAudioProcessor::getTailLengthSeconds() const {
   // longest release in the parameter layout, so hosts keep the tail
-  return 5.0;
+  return (double)dusty::maxEnvelopeSeconds;
 }
 
 int DustySynthAudioProcessor::getNumPrograms() { return 1; }
@@ -165,6 +159,8 @@ void DustySynthAudioProcessor::prepareToPlay(double sampleRate,
                                              int samplesPerBlock) {
   synth.setCurrentPlaybackSampleRate(sampleRate);
   mixModulator.prepare(sampleRate);
+  driveSmoothed.reset(sampleRate, 0.02);
+  driveSmoothed.setCurrentAndTargetValue(driveParameter->load());
   liveMix.store(0.5f, std::memory_order_relaxed);
 
   for (int i = 0; i < synth.getNumVoices(); i++) {
@@ -205,48 +201,15 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
     buffer.clear(i, 0, buffer.getNumSamples());
 
-  // Update Voice Parameters
-  auto waveA = juce::roundToInt(apvts.getRawParameterValue("WAVE_A")->load());
-  auto waveB = juce::roundToInt(apvts.getRawParameterValue("WAVE_B")->load());
+  midiLearn.process(midiMessages);
 
-  auto attack = apvts.getRawParameterValue("ATTACK")->load();
-  auto decay = apvts.getRawParameterValue("DECAY")->load();
-  auto sustain = apvts.getRawParameterValue("SUSTAIN")->load();
-  auto release = apvts.getRawParameterValue("RELEASE")->load();
-  auto cutoff = apvts.getRawParameterValue("CUTOFF")->load();
-  auto resonance = apvts.getRawParameterValue("RESONANCE")->load();
-  auto overtone = apvts.getRawParameterValue("OVERTONE")->load();
-  auto overtoneBright =
-      apvts.getRawParameterValue("OVERTONE_BRIGHT")->load();
-  auto overtoneBalance =
-      apvts.getRawParameterValue("OVERTONE_BALANCE")->load();
-  auto overtoneCount = juce::roundToInt(
-      apvts.getRawParameterValue("OVERTONE_COUNT")->load());
-  auto noise = apvts.getRawParameterValue("NOISE")->load();
-
-  auto attackB = apvts.getRawParameterValue("ATTACK_B")->load();
-  auto decayB = apvts.getRawParameterValue("DECAY_B")->load();
-  auto sustainB = apvts.getRawParameterValue("SUSTAIN_B")->load();
-  auto releaseB = apvts.getRawParameterValue("RELEASE_B")->load();
-  auto cutoffB = apvts.getRawParameterValue("CUTOFF_B")->load();
-  auto resonanceB = apvts.getRawParameterValue("RESONANCE_B")->load();
-  auto overtoneB = apvts.getRawParameterValue("OVERTONE_B")->load();
-  auto overtoneBrightB =
-      apvts.getRawParameterValue("OVERTONE_BRIGHT_B")->load();
-  auto overtoneBalanceB =
-      apvts.getRawParameterValue("OVERTONE_BALANCE_B")->load();
-  auto overtoneCountB = juce::roundToInt(
-      apvts.getRawParameterValue("OVERTONE_COUNT_B")->load());
-  auto noiseB = apvts.getRawParameterValue("NOISE_B")->load();
-
-  auto mix = apvts.getRawParameterValue("MIX")->load();
-  auto mixDepth = apvts.getRawParameterValue("MIX_DEPTH")->load();
-  auto mixRate = juce::roundToInt(
-      apvts.getRawParameterValue("MIX_RATE")->load());
-  auto mixRandom = apvts.getRawParameterValue("MIX_RANDOM")->load();
-  auto velocityAmp = apvts.getRawParameterValue("VEL_AMP")->load();
-  auto velocityFilter = apvts.getRawParameterValue("VEL_FILTER")->load();
-  auto tideDepth = apvts.getRawParameterValue("TIDE")->load();
+  const auto mix = mixParameter->load();
+  const auto mixDepth = mixDepthParameter->load();
+  const auto mixRate = juce::roundToInt(mixRateParameter->load());
+  const auto mixRandom = mixRandomParameter->load();
+  const auto velocityAmp = velocityAmpParameter->load();
+  const auto velocityFilter = velocityFilterParameter->load();
+  const auto tideDepth = tideParameter->load();
 
   double bpm = 120.0;
 
@@ -255,33 +218,12 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
       if (const auto hostBpm = position->getBpm())
         bpm = *hostBpm;
 
-  LayerSettings settingsA;
-  settingsA.waveform = waveA;
-  settingsA.attack = attack;
-  settingsA.decay = decay;
-  settingsA.sustain = sustain;
-  settingsA.release = release;
-  settingsA.cutoff = cutoff;
-  settingsA.resonance = resonance;
-  settingsA.overtone = overtone;
-  settingsA.overtoneBright = overtoneBright;
-  settingsA.overtoneBalance = overtoneBalance;
-  settingsA.overtoneCount = overtoneCount;
-  settingsA.noise = noise;
-
-  LayerSettings settingsB;
-  settingsB.waveform = waveB;
-  settingsB.attack = attackB;
-  settingsB.decay = decayB;
-  settingsB.sustain = sustainB;
-  settingsB.release = releaseB;
-  settingsB.cutoff = cutoffB;
-  settingsB.resonance = resonanceB;
-  settingsB.overtone = overtoneB;
-  settingsB.overtoneBright = overtoneBrightB;
-  settingsB.overtoneBalance = overtoneBalanceB;
-  settingsB.overtoneCount = overtoneCountB;
-  settingsB.noise = noiseB;
+  auto settingsA = readLayerSettings(layerParameters[0]);
+  auto settingsB = readLayerSettings(layerParameters[1]);
+  const float cutoff = settingsA.cutoff;
+  const float cutoffB = settingsB.cutoff;
+  const float overtoneBright = settingsA.overtoneBright;
+  const float overtoneBrightB = settingsB.overtoneBright;
 
   const auto mixFrame = mixModulator.advance(
       mix, mixDepth, mixRate, mixRandom, bpm, buffer.getNumSamples());
@@ -300,18 +242,57 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   settingsB.overtoneBright = juce::jlimit(
       0.0f, 1.0f, overtoneBrightB - tideMotion * tideBrightnessRange);
 
+  // TIDE_PITCH is its own amount, so it works with the TIDE knob at zero
+  const float tidePitch = tidePitchParameter->load();
+  const float pitchStart =
+      juce::jlimit(-dusty::maxTidePitchSemitones, dusty::maxTidePitchSemitones,
+                   tidePitch * mixFrame.startTide);
+  const float pitchEnd =
+      juce::jlimit(-dusty::maxTidePitchSemitones, dusty::maxTidePitchSemitones,
+                   tidePitch * mixFrame.endTide);
+
   for (int i = 0; i < synth.getNumVoices(); i++) {
     if (auto voice = dynamic_cast<SynthVoice *>(synth.getVoice(i))) {
+      voice->setPitchModRamp(pitchStart, pitchEnd);
       voice->updateLayer(0, settingsA);
       voice->updateLayer(1, settingsB);
       voice->setVelocitySensitivity(velocityAmp, velocityFilter);
       voice->setMixRamp(mixFrame.startMix, mixFrame.endMix);
+      voice->setSyncEnabled(syncParameter->load() > 0.5f);
     }
   }
+
+  synth.setMono(voiceModeParameter->load() > 0.5f);
+  synth.setGlideTime(glideParameter->load());
 
   liveMix.store(mixModulator.getLiveMix(), std::memory_order_relaxed);
 
   synth.renderNextBlock(buffer, midiMessages, 0, buffer.getNumSamples());
+
+  applyDrive(buffer);
+}
+
+void DustySynthAudioProcessor::applyDrive(juce::AudioBuffer<float> &buffer) {
+  driveSmoothed.setTargetValue(driveParameter->load());
+
+  if (!driveSmoothed.isSmoothing() && driveSmoothed.getTargetValue() <= 0.0f)
+    return;
+
+  // a soft clip on the summed voices, like overdriving a mixer: chords
+  // interact as well as individual notes
+  const int numChannels = juce::jmin(getTotalNumOutputChannels(),
+                                     buffer.getNumChannels());
+
+  for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+    const float amount = driveSmoothed.getNextValue();
+    const float gain = 1.0f + 7.0f * amount;
+    const float makeUp = 1.0f / std::sqrt(gain);
+
+    for (int channel = 0; channel < numChannels; ++channel) {
+      auto *data = buffer.getWritePointer(channel);
+      data[sample] = std::tanh(gain * data[sample]) * makeUp;
+    }
+  }
 }
 
 bool DustySynthAudioProcessor::hasEditor() const { return true; }
@@ -324,6 +305,8 @@ void DustySynthAudioProcessor::getStateInformation(
     juce::MemoryBlock &destData) {
   auto state = apvts.copyState();
   state.setProperty("presetName", presetManager.getCurrentName(), nullptr);
+  state.removeChild(state.getChildWithName(MidiLearn::treeType), nullptr);
+  state.appendChild(midiLearn.toValueTree(), nullptr);
   std::unique_ptr<juce::XmlElement> xml(state.createXml());
   copyXmlToBinary(*xml, destData);
 }
@@ -335,6 +318,13 @@ void DustySynthAudioProcessor::setStateInformation(const void *data,
   if (xmlState.get() != nullptr)
     if (xmlState->hasTagName(apvts.state.getType())) {
       auto tree = juce::ValueTree::fromXml(*xmlState);
+
+      // the mappings live in the project state only, never in apvts.state,
+      // which presets are saved from
+      const auto mappings = tree.getChildWithName(MidiLearn::treeType);
+      midiLearn.restore(mappings);
+      tree.removeChild(mappings, nullptr);
+
       apvts.replaceState(tree);
       presetManager.restoreFromStateName(
           tree.getProperty("presetName").toString());

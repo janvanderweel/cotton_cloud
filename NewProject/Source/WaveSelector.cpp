@@ -56,6 +56,26 @@ void drawWaveGlyph(juce::Graphics &g, int waveform,
     path.lineTo(right, top);
     break;
 
+  case 4: // shark-tooth: a slow rise and a fast fall
+    path.startNewSubPath(left, mid);
+    path.lineTo(left + width * 0.38f, top);
+    path.lineTo(left + width * 0.62f, bottom);
+    path.lineTo(right, mid);
+    break;
+
+  case 5: // wide pulse
+  case 6: { // narrow pulse
+    const float pulseWidth = waveform == 5 ? 0.45f : 0.25f;
+    const float start = left + width * 0.15f;
+    path.startNewSubPath(left, bottom);
+    path.lineTo(start, bottom);
+    path.lineTo(start, top);
+    path.lineTo(start + width * pulseWidth, top);
+    path.lineTo(start + width * pulseWidth, bottom);
+    path.lineTo(right, bottom);
+    break;
+  }
+
   case 3: // square
   default:
     path.startNewSubPath(left, bottom);
@@ -75,8 +95,8 @@ void drawWaveGlyph(juce::Graphics &g, int waveform,
 } // namespace
 
 WaveSelector::WaveSelector(juce::RangedAudioParameter &parameter,
-                           juce::StringArray labelsToUse)
-    : labels(std::move(labelsToUse)),
+                           juce::StringArray labelsToUse, Style styleToUse)
+    : labels(std::move(labelsToUse)), style(styleToUse),
       attachment(parameter, [this](float newValue) {
         const int newIndex =
             juce::jlimit(0, labels.size() - 1, juce::roundToInt(newValue));
@@ -112,8 +132,6 @@ void WaveSelector::paint(juce::Graphics &g) {
   const auto height = (float)getHeight();
   const auto font = dusty::LookAndFeel::sans(8.0f, true);
   constexpr float tracking = 1.4f;
-  constexpr float glyphWidth = 11.0f;
-  constexpr float gap = 6.0f;
 
   for (int i = 0; i < numOptions; ++i) {
     const juce::Rectangle<float> segment((float)i * segmentWidth, 0.0f,
@@ -135,37 +153,27 @@ void WaveSelector::paint(juce::Graphics &g) {
     const auto textColour = i == selected ? body : ink.withAlpha(0.72f);
     const auto glyphColour = i == selected ? accent : ink.withAlpha(0.60f);
 
-    float textWidth = 0.0f;
-    for (int c = 0; c < labels[i].length(); ++c)
-      textWidth += juce::GlyphArrangement::getStringWidth(
-          font, labels[i].substring(c, c + 1));
-    textWidth += tracking * (float)juce::jmax(0, labels[i].length() - 1);
-
-    const float total = glyphWidth + gap + textWidth;
-
-    if (total > segment.getWidth() - 6.0f) {
-      dusty::LookAndFeel::drawTracked(
-          g, labels[i], font, textColour, segment.toNearestInt().reduced(2, 0),
-          juce::Justification::centred, tracking);
-    } else {
-      const float startX = segment.getCentreX() - total * 0.5f;
-
+    if (style == Style::waveGlyphs) {
       drawWaveGlyph(g, i,
-                    {startX, segment.getCentreY() - 5.0f, glyphWidth, 10.0f},
+                    juce::Rectangle<float>(0.0f, 0.0f, 22.0f, 11.0f)
+                        .withCentre(segment.getCentre()),
                     glyphColour);
-
-      const auto textArea = juce::Rectangle<int>(
-          (int)std::round(startX + glyphWidth + gap), (int)segment.getY(),
-          (int)std::ceil(textWidth) + 2, (int)height);
-
-      dusty::LookAndFeel::drawTracked(g, labels[i], font, textColour, textArea,
-                                      juce::Justification::centredLeft,
-                                      tracking);
+      continue;
     }
+
+    dusty::LookAndFeel::drawTracked(
+        g, labels[i], font, textColour, segment.toNearestInt().reduced(2, 0),
+        juce::Justification::centred, tracking);
   }
 }
 
 void WaveSelector::mouseDown(const juce::MouseEvent &event) {
+  if (event.mods.isPopupMenu()) {
+    if (onContextMenu)
+      onContextMenu();
+    return;
+  }
+
   const int index = indexAt(event.getPosition());
   if (index < 0)
     return;

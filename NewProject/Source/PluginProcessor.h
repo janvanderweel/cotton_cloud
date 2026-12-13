@@ -10,12 +10,15 @@
 
 #pragma once
 
+#include "MidiLearn.h"
 #include "MixModulation.h"
+#include "Parameters.h"
 #include "PresetManager.h"
 #include "SynthSound.h"
 #include "SynthVoice.h"
 #include <JuceHeader.h>
 
+#include <array>
 #include <atomic>
 
 class DustySynthAudioProcessor : public juce::AudioProcessor {
@@ -53,17 +56,59 @@ public:
 
   juce::AudioProcessorValueTreeState apvts;
   PresetManager presetManager;
+  MidiLearn midiLearn{*this};
 
   /** The crossfade position currently being played. The editor uses this to
       draw the moving tick on the MIX slider. */
   float getLiveMix() const { return liveMix.load(std::memory_order_relaxed); }
 
 private:
-  juce::Synthesiser synth;
+  DustySynthesiser synth;
   dusty::MixModulator mixModulator;
   std::atomic<float> liveMix{0.5f};
 
-  juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+  /** Raw parameter values, looked up once so processBlock does no string
+      searches. */
+  struct LayerParameters {
+    std::atomic<float> *wave = nullptr;
+    std::atomic<float> *attack = nullptr;
+    std::atomic<float> *decay = nullptr;
+    std::atomic<float> *sustain = nullptr;
+    std::atomic<float> *release = nullptr;
+    std::atomic<float> *cutoff = nullptr;
+    std::atomic<float> *resonance = nullptr;
+    std::atomic<float> *overtone = nullptr;
+    std::atomic<float> *overtoneBright = nullptr;
+    std::atomic<float> *overtoneBalance = nullptr;
+    std::atomic<float> *overtoneCount = nullptr;
+    std::atomic<float> *noise = nullptr;
+    std::atomic<float> *tune = nullptr;
+    std::atomic<float> *fine = nullptr;
+    std::atomic<float> *filterEnvelope = nullptr;
+    std::atomic<float> *keyTrack = nullptr;
+    std::atomic<float> *pan = nullptr;
+  };
+
+  LayerParameters findLayerParameters(const juce::String &suffix,
+                                      const juce::String &waveId);
+  static LayerSettings readLayerSettings(const LayerParameters &);
+  void applyDrive(juce::AudioBuffer<float> &buffer);
+
+  std::array<LayerParameters, 2> layerParameters;
+  std::atomic<float> *mixParameter = nullptr;
+  std::atomic<float> *mixDepthParameter = nullptr;
+  std::atomic<float> *mixRateParameter = nullptr;
+  std::atomic<float> *mixRandomParameter = nullptr;
+  std::atomic<float> *velocityAmpParameter = nullptr;
+  std::atomic<float> *velocityFilterParameter = nullptr;
+  std::atomic<float> *tideParameter = nullptr;
+  std::atomic<float> *syncParameter = nullptr;
+  std::atomic<float> *voiceModeParameter = nullptr;
+  std::atomic<float> *glideParameter = nullptr;
+  std::atomic<float> *driveParameter = nullptr;
+  std::atomic<float> *tidePitchParameter = nullptr;
+
+  juce::SmoothedValue<float> driveSmoothed;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DustySynthAudioProcessor)
 };

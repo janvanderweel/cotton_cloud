@@ -7,8 +7,10 @@ not an all-purpose synthesis or effects suite.
 ## Sound engine
 
 The synth combines two independently adjustable layers, A and B. Each layer has
-a sine, triangle, saw, or square oscillator; an ADSR amplitude envelope; and a
-resonant low-pass filter. Blend the layers with the Mix control.
+a sine, triangle, saw, square, shark-tooth, wide pulse (1:3), or narrow pulse
+(1:4) oscillator, with coarse and fine tuning; an ADSR amplitude envelope; and a
+resonant low-pass filter with an envelope amount (positive or negative) and
+key tracking. The filter envelope follows the layer's ADSR. Blend the layers with the Mix control.
 
 Each layer also has a texture section that adds harmonics above its oscillator
 and a touch of filtered pink noise. Shape the harmonics with controls for
@@ -28,9 +30,35 @@ repetitive movement. The shared LFO also drives the optional TIDE control,
 which shifts the layers' filter cutoffs and overtone brightness in opposite
 directions.
 
+Each layer has a Pan control. The PITCH knob in the modulation row lets the
+same LFO sweep layer B's pitch by up to 12 semitones either way, which makes
+hard sync sweep.
+
+Layer B can be hard-synced to layer A. Voice mode switches between polyphonic
+and monophonic playing, where overlapping notes play legato. Glide slides from
+the previous note, and Drive soft-clips the summed output.
+
 ## Presets
 
-The factory bank includes 20 presets, from basses and keys to atmospheric
-pads, retro funk, and 70s-inspired sounds. Save and recall your own presets
+The factory bank includes 40 presets in seven groups: drones, pads, motion,
+textures, bass, keys and leads. The motion group is built around the two
+layers: tempo-synced crossfades that pan between channels, hard-sync sweeps
+driven by the Tide pitch control, and wobbling or gated timbres that follow the
+host tempo. Many presets place the layers left and right, so the crossfade also
+moves the sound across the stereo field. Save and recall your own presets
 from the synth; user presets are stored in the user's application support
 folder.
+
+## Building and testing
+
+Cotton Cloud builds with CMake against a JUCE checkout. JUCE is expected in
+`/Applications/JUCE`; point `JUCE_DIR` elsewhere on other machines:
+
+    cmake -S NewProject -B build -DJUCE_DIR=/path/to/JUCE
+    cmake --build build --target Cotton_Cloud_Standalone
+
+Building the AU or VST3 target copies the plugin into the system plugin
+folders. Build and run the unit tests with:
+
+    cmake --build build --target Cotton_Cloud_Tests
+    build/Cotton_Cloud_Tests_artefacts/Release/Cotton_Cloud_Tests

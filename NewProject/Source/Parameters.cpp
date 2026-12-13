@@ -1,0 +1,132 @@
+/*
+  ==============================================================================
+
+    Parameters.cpp
+
+  ==============================================================================
+*/
+
+#include "Parameters.h"
+#include "MixModulation.h"
+
+namespace dusty {
+
+juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
+  std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
+
+  const auto waveChoices = waveformLabels();
+
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "WAVE_A", "Wave A", waveChoices, 2)); // SAW
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "WAVE_B", "Wave B", waveChoices, 0)); // SINE
+
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "ATTACK", "Attack", 0.01f, maxEnvelopeSeconds, 0.1f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "DECAY", "Decay", 0.01f, maxEnvelopeSeconds, 0.1f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "SUSTAIN", "Sustain", 0.0f, 1.0f, 1.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "RELEASE", "Release", 0.01f, maxEnvelopeSeconds, 0.4f));
+
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "CUTOFF", "Cutoff", 20.0f, 20000.0f, 2000.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "RESONANCE", "Resonance", 0.0f, 1.0f, 0.1f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "OVERTONE", "Overtone", 0.0f, 1.0f, 0.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "OVERTONE_BRIGHT", "Overtone Bright", 0.0f, 1.0f, 0.5f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "OVERTONE_BALANCE", "Overtone Balance", 0.0f, 1.0f, 0.5f));
+  params.push_back(std::make_unique<juce::AudioParameterInt>(
+      "OVERTONE_COUNT", "Overtone Count", 1, 6, 6));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "NOISE", "Noise", 0.0f, 1.0f, 0.0f));
+
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "ATTACK_B", "Attack B", 0.01f, maxEnvelopeSeconds, 0.1f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "DECAY_B", "Decay B", 0.01f, maxEnvelopeSeconds, 0.1f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "SUSTAIN_B", "Sustain B", 0.0f, 1.0f, 1.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "RELEASE_B", "Release B", 0.01f, maxEnvelopeSeconds, 0.4f));
+
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "CUTOFF_B", "Cutoff B", 20.0f, 20000.0f, 2000.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "RESONANCE_B", "Resonance B", 0.0f, 1.0f, 0.1f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "OVERTONE_B", "Overtone B", 0.0f, 1.0f, 0.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "OVERTONE_BRIGHT_B", "Overtone Bright B", 0.0f, 1.0f, 0.5f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "OVERTONE_BALANCE_B", "Overtone Balance B", 0.0f, 1.0f, 0.5f));
+  params.push_back(std::make_unique<juce::AudioParameterInt>(
+      "OVERTONE_COUNT_B", "Overtone Count B", 1, 6, 6));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "NOISE_B", "Noise B", 0.0f, 1.0f, 0.0f));
+
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "MIX", "Mix", 0.0f, 1.0f, 0.5f));
+
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "MIX_DEPTH", "Mix Depth", 0.0f, 1.0f, 0.0f));
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "MIX_RATE", "Mix Rate", dusty::mixRateLabels(),
+      dusty::defaultMixRateIndex));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "MIX_RANDOM", "Mix Random", 0.0f, 1.0f, 0.0f));
+
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "VEL_AMP", "Velocity Amp", 0.0f, 1.0f, 1.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "VEL_FILTER", "Velocity Filter", 0.0f, 1.0f, 0.25f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "TIDE", "Tide", 0.0f, 1.0f, 0.0f));
+
+  // Added after the first release: appended so the existing order is kept.
+  for (const juce::String suffix : {"", "_B"}) {
+    const juce::String name = suffix.isEmpty() ? "" : " B";
+
+    params.push_back(std::make_unique<juce::AudioParameterInt>(
+        "TUNE" + suffix, "Tune" + name, -24, 24, 0));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "FINE" + suffix, "Fine" + name,
+        juce::NormalisableRange<float>(-100.0f, 100.0f), 0.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "FILTER_ENV" + suffix, "Filter Env" + name,
+        juce::NormalisableRange<float>(-1.0f, 1.0f), 0.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "KEY_TRACK" + suffix, "Key Track" + name, 0.0f, 1.0f, 0.0f));
+  }
+
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "SYNC", "Sync", juce::StringArray{"FREE", "SYNC"}, 0));
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "VOICE_MODE", "Voice Mode", juce::StringArray{"POLY", "MONO"}, 0));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "GLIDE", "Glide",
+      juce::NormalisableRange<float>(0.0f, maxGlideSeconds, 0.0f, 0.4f),
+      0.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "DRIVE", "Drive", 0.0f, 1.0f, 0.0f));
+
+  // Appended later still: per-layer stereo position, and how far TIDE sweeps
+  // layer B's pitch (in semitones, which is what makes hard sync move).
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "PAN", "Pan", juce::NormalisableRange<float>(-1.0f, 1.0f), 0.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "PAN_B", "Pan B", juce::NormalisableRange<float>(-1.0f, 1.0f), 0.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "TIDE_PITCH", "Tide Pitch",
+      juce::NormalisableRange<float>(-maxTidePitchSemitones,
+                                     maxTidePitchSemitones),
+      0.0f));
+
+  return {params.begin(), params.end()};
+}
+
+} // namespace dusty
