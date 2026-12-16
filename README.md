@@ -23,11 +23,16 @@ so they can provide complementary parts of a sound.
 Cotton Cloud responds to MIDI notes and velocity. Separate velocity controls
 adjust how strongly velocity affects note level and filter brightness.
 
-The A/B mix can be animated with tempo-synced modulation. Set its depth and
-choose a rate from four bars to a sixteenth note, including an eighth-note
-triplet. A Random control lets the modulation depth and rate drift for less
-repetitive movement. The shared LFO also drives the optional TIDE control,
-which shifts the layers' filter cutoffs and overtone brightness in opposite
+The A/B mix can be animated by a shared LFO. Set its depth and choose a rate
+with the RATE knob: straight divisions from four bars to a sixteenth note,
+dotted and triplet values, polyrhythms such as 5:4 BAR (five cycles over four
+bars) that drift against the grid, or free rates in Hz that ignore the host
+tempo. SHAPE bends the wave from spiky (negative) through a sine (zero) to
+square-like (positive). A Random control lets the modulation depth and rate
+drift for less repetitive movement. SPREAD gives each voice its own point in
+the LFO cycle, so the notes of a chord move against each other; at zero all
+voices share one LFO. The same LFO drives the optional TIDE control, which
+shifts the layers' filter cutoffs and overtone brightness in opposite
 directions.
 
 Each layer has a Pan control. The PITCH knob in the modulation row lets the

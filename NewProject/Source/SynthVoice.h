@@ -201,12 +201,19 @@ public:
     pitchModEnd = endSemitones;
   }
 
+  /** Where this voice sits in the LFO cycle (0..1) when the LFO is spread
+      across voices. It changes only between notes, so a sounding note keeps
+      its place and a note start never jumps. */
+  float getLfoOffset() const { return lfoOffset; }
+
   void setMixRamp(float startMix, float endMix) {
     mixStart = juce::jlimit(0.0f, 1.0f, startMix);
     mixEnd = juce::jlimit(0.0f, 1.0f, endMix);
   }
 
 private:
+  void finishNote();
+
   struct Layer {
     DustyOscillator oscillator;
     OvertoneGenerator overtones;
@@ -262,6 +269,7 @@ private:
   int numPreparedChannels = 0;
   double baseFrequency = 440.0;
 
+  float lfoOffset = 0.0f;
   float mixStart = 0.5f;
   float mixEnd = 0.5f;
   float pitchModStart = 0.0f;

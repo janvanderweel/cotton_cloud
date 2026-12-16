@@ -125,6 +125,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       juce::NormalisableRange<float>(-maxTidePitchSemitones,
                                      maxTidePitchSemitones),
       0.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "MIX_SHAPE", "Mix Shape", juce::NormalisableRange<float>(-1.0f, 1.0f),
+      0.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "MIX_SPREAD", "Mix Spread", 0.0f, 1.0f, 0.0f));
 
   return {params.begin(), params.end()};
 }

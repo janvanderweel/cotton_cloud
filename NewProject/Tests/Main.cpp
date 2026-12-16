@@ -62,7 +62,7 @@ public:
     {
       dusty::MixModulator modulator;
       modulator.prepare(44100.0);
-      const auto frame = modulator.advance(0.3f, 0.0f, 3, 0.0f, 120.0, 512);
+      const auto frame = modulator.advance(0.3f, 0.0f, 3, 0.0f, 0.0f, 120.0, 512);
       expectWithinAbsoluteError(frame.startMix, 0.3f, 1.0e-6f);
       expectWithinAbsoluteError(frame.endMix, 0.3f, 1.0e-6f);
     }
@@ -73,8 +73,8 @@ public:
       modulator.prepare(48000.0);
 
       for (int i = 0; i < 2000; ++i) {
-        const auto frame = modulator.advance(0.9f, 1.0f, i % 8, 1.0f,
-                                             i % 2 ? 0.0 : 300.0, 256);
+        const auto frame = modulator.advance(0.9f, 1.0f, i % (int)dusty::mixRates().size(), 1.0f,
+                                             i % 3 - 1.0f, i % 2 ? 0.0 : 300.0, 256);
         expect(frame.startMix >= 0.0f && frame.startMix <= 1.0f);
         expect(frame.endMix >= 0.0f && frame.endMix <= 1.0f);
       }
@@ -85,8 +85,108 @@ public:
       dusty::MixModulator modulator;
       modulator.prepare(48000.0);
       // 1/4 note at 120 bpm = 2 Hz, so half a second is one cycle
-      const auto frame = modulator.advance(0.5f, 0.4f, 4, 0.0f, 120.0, 24000);
+      const auto frame = modulator.advance(0.5f, 0.4f, 4, 0.0f, 0.0f, 120.0, 24000);
       expectWithinAbsoluteError(frame.startMix, frame.endMix, 1.0e-3f);
+    }
+
+    beginTest("the first eight rates keep their preset indices");
+    {
+      const char *const expected[8] = {"4 BAR", "2 BAR", "1 BAR", "1/2",
+                                       "1/4",   "1/8",   "1/16",  "1/8 T"};
+      const auto &rates = dusty::mixRates();
+      expect(rates.size() > 8);
+
+      for (int i = 0; i < 8; ++i)
+        expectEquals(juce::String(rates[(size_t)i].label),
+                     juce::String(expected[i]));
+    }
+
+    beginTest("rates compute cycles per second");
+    {
+      const auto &rates = dusty::mixRates();
+      auto find = [&](const char *label) -> const dusty::MixRate & {
+        for (const auto &r : rates)
+          if (juce::String(r.label) == label)
+            return r;
+        jassertfalse;
+        return rates[0];
+      };
+
+      // 120 bpm: a bar lasts two seconds
+      expectWithinAbsoluteError(dusty::mixRateHz(find("1 BAR"), 120.0), 0.5,
+                                1.0e-9);
+      expectWithinAbsoluteError(dusty::mixRateHz(find("1/4 D"), 120.0),
+                                2.0 / 1.5, 1.0e-9);
+      expectWithinAbsoluteError(dusty::mixRateHz(find("5:1 BAR"), 120.0), 2.5,
+                                1.0e-9);
+      expectWithinAbsoluteError(dusty::mixRateHz(find("7:4 BAR"), 120.0),
+                                7.0 / 8.0, 1.0e-9);
+      // free rates ignore the tempo
+      expectWithinAbsoluteError(dusty::mixRateHz(find("1 Hz"), 60.0), 1.0,
+                                1.0e-9);
+      expectWithinAbsoluteError(dusty::mixRateHz(find("1 Hz"), 200.0), 1.0,
+                                1.0e-9);
+    }
+
+    beginTest("shape zero leaves the wave alone and any shape stays monotonic");
+    {
+      for (double p = 0.0; p < 1.0; p += 0.01)
+        expectWithinAbsoluteError(dusty::warpPhase(p, 0.0f), p, 1.0e-12);
+
+      for (const float shape : {-1.0f, -0.5f, 0.5f, 1.0f}) {
+        double previous = dusty::warpPhase(0.0, shape);
+
+        for (double p = 0.001; p <= 1.0; p += 0.001) {
+          const double warped = dusty::warpPhase(p, shape);
+          expect(warped >= previous - 1.0e-12);
+          previous = warped;
+        }
+
+        expectWithinAbsoluteError(dusty::warpPhase(1.0, shape), 1.0, 1.0e-9);
+      }
+    }
+
+    beginTest("a half-cycle phase offset mirrors the mix around the centre");
+    {
+      dusty::MixModulator modulator;
+      modulator.prepare(48000.0);
+      const auto frame = modulator.advance(0.5f, 0.4f, 3, 0.0f, 0.0f, 120.0, 4800);
+      const auto shifted = frame.withPhaseOffset(0.5);
+      expectWithinAbsoluteError(shifted.endMix - 0.5f, -(frame.endMix - 0.5f),
+                                1.0e-4f);
+      expectWithinAbsoluteError(shifted.endTide, -frame.endTide, 1.0e-4f);
+
+      const auto same = frame.withPhaseOffset(0.0);
+      expectWithinAbsoluteError(same.startMix, frame.startMix, 1.0e-6f);
+      expectWithinAbsoluteError(same.endTide, frame.endTide, 1.0e-6f);
+
+      const auto whole = frame.withPhaseOffset(1.0);
+      expectWithinAbsoluteError(whole.endMix, frame.endMix, 1.0e-4f);
+    }
+
+    beginTest("voices start at different LFO offsets that stay in 0..1");
+    {
+      std::vector<float> offsets;
+
+      for (int i = 0; i < 8; ++i) {
+        SynthVoice voice;
+        expect(voice.getLfoOffset() >= 0.0f && voice.getLfoOffset() < 1.0f);
+        offsets.push_back(voice.getLfoOffset());
+      }
+
+      std::sort(offsets.begin(), offsets.end());
+      expect(offsets.front() != offsets.back());
+    }
+
+    beginTest("positive shape lingers near the swing extreme");
+    {
+      // a quarter of the way into the cycle the plain sine is at its peak;
+      // a little earlier, shape pushes it closer to the peak than the sine is
+      const double p = 0.2;
+      const double sine = std::sin(juce::MathConstants<double>::twoPi * p);
+      const double squared = std::sin(juce::MathConstants<double>::twoPi *
+                                      dusty::warpPhase(p, 1.0f));
+      expect(squared > sine);
     }
   }
 };
@@ -937,7 +1037,8 @@ public:
       presets.selectPreset(indexOfPreset(presets, "WOBBLE BASS"));
       expectEquals(plainValue(processor.apvts, "VOICE_MODE"), 1.0f);
       expectEquals(plainValue(processor.apvts, "TUNE_B"), -12.0f);
-      expectEquals(plainValue(processor.apvts, "MIX_RATE"), 5.0f);
+      // a dotted eighth, for a rolling wobble
+      expectEquals(plainValue(processor.apvts, "MIX_RATE"), 11.0f);
 
       presets.selectPreset(indexOfPreset(presets, "ACID LINE"));
       expectWithinAbsoluteError(plainValue(processor.apvts, "DRIVE"), 0.3f,

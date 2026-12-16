@@ -46,6 +46,8 @@ DustySynthAudioProcessor::DustySynthAudioProcessor()
   mixDepthParameter = find("MIX_DEPTH");
   mixRateParameter = find("MIX_RATE");
   mixRandomParameter = find("MIX_RANDOM");
+  mixShapeParameter = find("MIX_SHAPE");
+  mixSpreadParameter = find("MIX_SPREAD");
   velocityAmpParameter = find("VEL_AMP");
   velocityFilterParameter = find("VEL_FILTER");
   tideParameter = find("TIDE");
@@ -207,6 +209,7 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   const auto mixDepth = mixDepthParameter->load();
   const auto mixRate = juce::roundToInt(mixRateParameter->load());
   const auto mixRandom = mixRandomParameter->load();
+  const auto mixShape = mixShapeParameter->load();
   const auto velocityAmp = velocityAmpParameter->load();
   const auto velocityFilter = velocityFilterParameter->load();
   const auto tideDepth = tideParameter->load();
@@ -226,38 +229,50 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   const float overtoneBrightB = settingsB.overtoneBright;
 
   const auto mixFrame = mixModulator.advance(
-      mix, mixDepth, mixRate, mixRandom, bpm, buffer.getNumSamples());
-  const float tideMotion =
-      juce::jlimit(-1.0f, 1.0f,
-                   0.5f * (mixFrame.startTide + mixFrame.endTide) * tideDepth);
-
+      mix, mixDepth, mixRate, mixRandom, mixShape, bpm, buffer.getNumSamples());
   constexpr float tideCutoffOctaves = 0.75f;
   constexpr float tideBrightnessRange = 0.2f;
-  settingsA.cutoff = juce::jlimit(
-      20.0f, 20000.0f, cutoff * std::exp2(tideMotion * tideCutoffOctaves));
-  settingsB.cutoff = juce::jlimit(
-      20.0f, 20000.0f, cutoffB * std::exp2(-tideMotion * tideCutoffOctaves));
-  settingsA.overtoneBright = juce::jlimit(
-      0.0f, 1.0f, overtoneBright + tideMotion * tideBrightnessRange);
-  settingsB.overtoneBright = juce::jlimit(
-      0.0f, 1.0f, overtoneBrightB - tideMotion * tideBrightnessRange);
 
   // TIDE_PITCH is its own amount, so it works with the TIDE knob at zero
   const float tidePitch = tidePitchParameter->load();
-  const float pitchStart =
-      juce::jlimit(-dusty::maxTidePitchSemitones, dusty::maxTidePitchSemitones,
-                   tidePitch * mixFrame.startTide);
-  const float pitchEnd =
-      juce::jlimit(-dusty::maxTidePitchSemitones, dusty::maxTidePitchSemitones,
-                   tidePitch * mixFrame.endTide);
+  const float mixSpread = mixSpreadParameter->load();
 
   for (int i = 0; i < synth.getNumVoices(); i++) {
     if (auto voice = dynamic_cast<SynthVoice *>(synth.getVoice(i))) {
+      // with SPREAD up, each voice reads the LFO from its own point in the
+      // cycle; at zero they all share one
+      const auto frame = mixSpread > 0.0f
+                             ? mixFrame.withPhaseOffset(
+                                   (double)(mixSpread * voice->getLfoOffset()))
+                             : mixFrame;
+
+      const float tideMotion = juce::jlimit(
+          -1.0f, 1.0f, 0.5f * (frame.startTide + frame.endTide) * tideDepth);
+
+      auto voiceA = settingsA;
+      auto voiceB = settingsB;
+      voiceA.cutoff = juce::jlimit(
+          20.0f, 20000.0f, cutoff * std::exp2(tideMotion * tideCutoffOctaves));
+      voiceB.cutoff = juce::jlimit(
+          20.0f, 20000.0f,
+          cutoffB * std::exp2(-tideMotion * tideCutoffOctaves));
+      voiceA.overtoneBright = juce::jlimit(
+          0.0f, 1.0f, overtoneBright + tideMotion * tideBrightnessRange);
+      voiceB.overtoneBright = juce::jlimit(
+          0.0f, 1.0f, overtoneBrightB - tideMotion * tideBrightnessRange);
+
+      const float pitchStart = juce::jlimit(-dusty::maxTidePitchSemitones,
+                                            dusty::maxTidePitchSemitones,
+                                            tidePitch * frame.startTide);
+      const float pitchEnd = juce::jlimit(-dusty::maxTidePitchSemitones,
+                                          dusty::maxTidePitchSemitones,
+                                          tidePitch * frame.endTide);
+
       voice->setPitchModRamp(pitchStart, pitchEnd);
-      voice->updateLayer(0, settingsA);
-      voice->updateLayer(1, settingsB);
+      voice->updateLayer(0, voiceA);
+      voice->updateLayer(1, voiceB);
       voice->setVelocitySensitivity(velocityAmp, velocityFilter);
-      voice->setMixRamp(mixFrame.startMix, mixFrame.endMix);
+      voice->setMixRamp(frame.startMix, frame.endMix);
       voice->setSyncEnabled(syncParameter->load() > 0.5f);
     }
   }
