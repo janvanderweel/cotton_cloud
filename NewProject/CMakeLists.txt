@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.15)
 
-project(Cotton_Cloud VERSION 0.4.0)
+project(Cotton_Cloud VERSION 0.5.0)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
