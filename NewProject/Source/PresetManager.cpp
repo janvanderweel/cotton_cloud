@@ -37,6 +37,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"FINE_B", 6.0f}, {"FILTER_ENV_B", 0.25f}, {"PAN_B", 0.3f}, {"MIX", 0.5f},
        {"MIX_DEPTH", 0.35f}, {"MIX_RATE", 0.0f}, {"MIX_RANDOM", 0.3f},
        {"TIDE", 0.4f}, {"VEL_AMP", 0.2f}, {"VEL_FILTER", 0.2f},
+       {"MIX_SPREAD", 0.40f}, {"MIX_SHAPE", 0.30f},
      }},
     {"DRONES", "FIFTH DRONE",
      {
@@ -50,8 +51,9 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"OVERTONE_B", 0.2f}, {"OVERTONE_BRIGHT_B", 0.25f},
        {"OVERTONE_BALANCE_B", 0.35f}, {"NOISE_B", 0.03f}, {"TUNE_B", 7.0f},
        {"FINE_B", -6.0f}, {"FILTER_ENV_B", 0.3f}, {"PAN_B", 0.5f}, {"MIX", 0.5f},
-       {"MIX_DEPTH", 0.45f}, {"MIX_RATE", 1.0f}, {"MIX_RANDOM", 0.35f},
+       {"MIX_DEPTH", 0.45f}, {"MIX_RATE", 17.0f}, {"MIX_RANDOM", 0.35f},
        {"TIDE", 0.5f}, {"VEL_AMP", 0.2f}, {"VEL_FILTER", 0.2f},
+       {"MIX_SPREAD", 0.50f},
      }},
     {"DRONES", "HOLLOW TONE",
      {
@@ -63,9 +65,10 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"CUTOFF_B", 1100.0f}, {"RESONANCE_B", 0.2f}, {"OVERTONE_B", 0.3f},
        {"OVERTONE_BALANCE_B", 0.8f}, {"OVERTONE_COUNT_B", 4.0f},
        {"TUNE_B", 12.0f}, {"FINE_B", 8.0f}, {"KEY_TRACK_B", 0.3f},
-       {"PAN_B", 0.4f}, {"MIX", 0.4f}, {"MIX_DEPTH", 0.3f}, {"MIX_RATE", 1.0f},
+       {"PAN_B", 0.4f}, {"MIX", 0.4f}, {"MIX_DEPTH", 0.3f}, {"MIX_RATE", 27.0f},
        {"MIX_RANDOM", 0.25f}, {"TIDE", 0.3f}, {"VEL_AMP", 0.25f},
        {"VEL_FILTER", 0.2f},
+       {"MIX_SPREAD", 0.40f}, {"MIX_SHAPE", 0.40f},
      }},
     {"DRONES", "SYNC HORIZON",
      {
@@ -78,6 +81,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"MIX_DEPTH", 0.3f}, {"MIX_RATE", 0.0f}, {"MIX_RANDOM", 0.4f},
        {"TIDE", 0.3f}, {"TIDE_PITCH", 4.0f}, {"SYNC", 1.0f}, {"VEL_AMP", 0.2f},
        {"VEL_FILTER", 0.2f},
+       {"MIX_SPREAD", 0.35f}, {"MIX_SHAPE", 0.30f},
      }},
     {"DRONES", "TIDAL BREATH",
      {
@@ -89,8 +93,10 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"CUTOFF_B", 500.0f}, {"RESONANCE_B", 0.2f}, {"OVERTONE_B", 0.3f},
        {"OVERTONE_BRIGHT_B", 0.4f}, {"NOISE_B", 0.05f}, {"TUNE_B", 12.0f},
        {"PAN_B", 0.35f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.15f}, {"MIX_RATE", 1.0f},
-       {"MIX_RANDOM", 0.2f}, {"TIDE", 0.8f}, {"TIDE_PITCH", 0.2f},
+       {"MIX_RANDOM", 0.2f}, {"MIX_SPREAD", 0.6f}, {"TIDE", 0.8f},
+       {"TIDE_PITCH", 0.2f},
        {"VEL_AMP", 0.2f}, {"VEL_FILTER", 0.2f},
+       {"MIX_SHAPE", 0.35f},
      }},
     {"PADS", "VELVET NEBULA",
      {
@@ -105,6 +111,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"OVERTONE_COUNT_B", 4.0f}, {"NOISE_B", 0.02f}, {"PAN_B", 0.3f},
        {"MIX_DEPTH", 0.35f}, {"MIX_RATE", 0.0f}, {"MIX_RANDOM", 0.25f},
        {"TIDE", 0.35f}, {"VEL_AMP", 0.55f}, {"VEL_FILTER", 0.65f},
+       {"MIX_SPREAD", 0.50f}, {"MIX_SHAPE", 0.25f},
      }},
     {"PADS", "SLOW ORBIT",
      {
@@ -117,8 +124,9 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"RESONANCE_B", 0.16f}, {"OVERTONE_B", 0.24f},
        {"OVERTONE_BRIGHT_B", 0.48f}, {"OVERTONE_BALANCE_B", 0.38f},
        {"NOISE_B", 0.012f}, {"PAN_B", 0.6f}, {"MIX", 0.42f},
-       {"MIX_DEPTH", 0.28f}, {"MIX_RATE", 1.0f}, {"MIX_RANDOM", 0.38f},
+       {"MIX_DEPTH", 0.28f}, {"MIX_RATE", 8.0f}, {"MIX_RANDOM", 0.38f},
        {"TIDE", 0.55f}, {"VEL_AMP", 0.45f}, {"VEL_FILTER", 0.72f},
+       {"MIX_SPREAD", 0.40f},
      }},
     {"PADS", "STRING WASH",
      {
@@ -131,9 +139,10 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"RESONANCE_B", 0.1f}, {"OVERTONE_B", 0.15f}, {"OVERTONE_BRIGHT_B", 0.3f},
        {"NOISE_B", 0.02f}, {"FINE_B", 14.0f}, {"FILTER_ENV_B", 0.25f},
        {"KEY_TRACK_B", 0.4f}, {"PAN_B", 0.5f}, {"MIX", 0.5f},
-       {"MIX_DEPTH", 0.15f}, {"MIX_RATE", 1.0f}, {"MIX_RANDOM", 0.2f},
+       {"MIX_DEPTH", 0.15f}, {"MIX_RATE", 28.0f}, {"MIX_RANDOM", 0.2f},
        {"TIDE", 0.15f}, {"TIDE_PITCH", 0.2f}, {"VEL_AMP", 0.5f},
        {"VEL_FILTER", 0.3f},
+       {"MIX_SPREAD", 0.70f},
      }},
     {"PADS", "SOLINA DREAM",
      {
@@ -145,7 +154,8 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"CUTOFF_B", 3300.0f}, {"RESONANCE_B", 0.08f}, {"OVERTONE_B", 0.2f},
        {"OVERTONE_BRIGHT_B", 0.4f}, {"FINE_B", 11.0f}, {"KEY_TRACK_B", 0.3f},
        {"PAN_B", 0.4f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.12f}, {"MIX_RATE", 5.0f},
-       {"MIX_RANDOM", 0.15f}, {"TIDE", 0.1f}, {"TIDE_PITCH", 0.12f},
+       {"MIX_RANDOM", 0.15f}, {"MIX_SPREAD", 0.9f}, {"TIDE", 0.1f},
+       {"TIDE_PITCH", 0.12f},
        {"DRIVE", 0.08f}, {"VEL_AMP", 0.4f}, {"VEL_FILTER", 0.25f},
      }},
     {"PADS", "GLASS CHOIR",
@@ -159,8 +169,9 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"OVERTONE_B", 0.3f}, {"OVERTONE_BRIGHT_B", 0.6f},
        {"OVERTONE_BALANCE_B", 0.7f}, {"OVERTONE_COUNT_B", 4.0f},
        {"TUNE_B", 12.0f}, {"PAN_B", 0.3f}, {"MIX", 0.55f}, {"MIX_DEPTH", 0.25f},
-       {"MIX_RATE", 2.0f}, {"MIX_RANDOM", 0.25f}, {"TIDE", 0.3f},
+       {"MIX_RATE", 8.0f}, {"MIX_RANDOM", 0.25f}, {"TIDE", 0.3f},
        {"VEL_AMP", 0.4f}, {"VEL_FILTER", 0.3f},
+       {"MIX_SPREAD", 0.60f}, {"MIX_SHAPE", 0.30f},
      }},
     {"PADS", "SUNLIT FIELD",
      {
@@ -173,6 +184,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"PAN_B", 0.35f}, {"MIX", 0.45f}, {"MIX_DEPTH", 0.3f}, {"MIX_RATE", 2.0f},
        {"MIX_RANDOM", 0.3f}, {"TIDE", 0.35f}, {"VEL_AMP", 0.4f},
        {"VEL_FILTER", 0.25f},
+       {"MIX_SPREAD", 0.45f}, {"MIX_SHAPE", 0.20f},
      }},
     {"PADS", "OCEAN FLOOR",
      {
@@ -183,9 +195,10 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"ATTACK_B", 4.5f}, {"DECAY_B", 2.0f}, {"SUSTAIN_B", 0.9f},
        {"RELEASE_B", 5.0f}, {"CUTOFF_B", 300.0f}, {"RESONANCE_B", 0.3f},
        {"NOISE_B", 0.06f}, {"TUNE_B", 12.0f}, {"FILTER_ENV_B", 0.7f},
-       {"PAN_B", 0.25f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.4f}, {"MIX_RATE", 0.0f},
+       {"PAN_B", 0.25f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.4f}, {"MIX_RATE", 25.0f},
        {"MIX_RANDOM", 0.35f}, {"TIDE", 0.5f}, {"VEL_AMP", 0.2f},
        {"VEL_FILTER", 0.2f},
+       {"MIX_SPREAD", 0.50f}, {"MIX_SHAPE", 0.30f},
      }},
     {"PADS", "TWIN MOONS",
      {
@@ -197,8 +210,9 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"CUTOFF_B", 6000.0f}, {"OVERTONE_B", 0.2f}, {"OVERTONE_BRIGHT_B", 0.5f},
        {"TUNE_B", 12.0f}, {"FINE_B", 5.0f}, {"KEY_TRACK_B", 0.3f},
        {"PAN_B", 0.9f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 1.0f},
-       {"MIX_RANDOM", 0.15f}, {"TIDE", 0.25f}, {"VEL_AMP", 0.4f},
-       {"VEL_FILTER", 0.3f},
+       {"MIX_RANDOM", 0.15f}, {"MIX_SPREAD", 0.5f}, {"TIDE", 0.25f},
+       {"VEL_AMP", 0.4f}, {"VEL_FILTER", 0.3f},
+       {"MIX_SHAPE", 0.20f},
      }},
     {"MOTION", "PULSE GARDEN",
      {
@@ -209,8 +223,9 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"DECAY_B", 0.8f}, {"SUSTAIN_B", 0.9f}, {"RELEASE_B", 1.2f},
        {"CUTOFF_B", 3800.0f}, {"RESONANCE_B", 0.2f}, {"TUNE_B", 12.0f},
        {"KEY_TRACK_B", 0.3f}, {"PAN_B", 0.6f}, {"MIX", 0.5f},
-       {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 4.0f}, {"MIX_RANDOM", 0.1f},
+       {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 22.0f}, {"MIX_RANDOM", 0.1f},
        {"TIDE", 0.4f}, {"VEL_AMP", 0.5f}, {"VEL_FILTER", 0.4f},
+       {"MIX_SPREAD", 0.30f}, {"MIX_SHAPE", 0.50f},
      }},
     {"MOTION", "TRIPLET RAIN",
      {
@@ -224,6 +239,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"PAN_B", 0.7f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 7.0f},
        {"MIX_RANDOM", 0.1f}, {"TIDE", 0.3f}, {"VEL_AMP", 0.6f},
        {"VEL_FILTER", 0.4f},
+       {"MIX_SPREAD", 0.50f}, {"MIX_SHAPE", 0.40f},
      }},
     {"MOTION", "BREATHING GATE",
      {
@@ -235,6 +251,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"FINE_B", 6.0f}, {"KEY_TRACK_B", 0.5f}, {"PAN_B", 0.4f}, {"MIX", 0.5f},
        {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 5.0f}, {"TIDE", 0.9f}, {"DRIVE", 0.15f},
        {"VEL_AMP", 0.5f}, {"VEL_FILTER", 0.5f},
+       {"MIX_SHAPE", 0.50f},
      }},
     {"MOTION", "SYNC SWEEP",
      {
@@ -247,6 +264,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"MIX_DEPTH", 0.15f}, {"MIX_RATE", 2.0f}, {"MIX_RANDOM", 0.2f},
        {"TIDE", 0.2f}, {"TIDE_PITCH", 7.0f}, {"SYNC", 1.0f}, {"DRIVE", 0.1f},
        {"VEL_AMP", 0.5f}, {"VEL_FILTER", 0.4f},
+       {"MIX_SPREAD", 0.20f},
      }},
     {"MOTION", "WARBLE PAD",
      {
@@ -256,9 +274,10 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"WAVE_B", 1.0f}, {"ATTACK_B", 0.9f}, {"DECAY_B", 1.0f},
        {"SUSTAIN_B", 0.85f}, {"RELEASE_B", 2.2f}, {"CUTOFF_B", 1500.0f},
        {"RESONANCE_B", 0.15f}, {"NOISE_B", 0.05f}, {"FINE_B", 7.0f},
-       {"PAN_B", 0.5f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.12f}, {"MIX_RATE", 5.0f},
+       {"PAN_B", 0.5f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.12f}, {"MIX_RATE", 23.0f},
        {"MIX_RANDOM", 0.5f}, {"TIDE", 0.15f}, {"TIDE_PITCH", 0.3f},
        {"DRIVE", 0.1f}, {"VEL_AMP", 0.4f}, {"VEL_FILTER", 0.3f},
+       {"MIX_SPREAD", 0.70f}, {"MIX_SHAPE", -0.40f},
      }},
     {"MOTION", "SCATTER",
      {
@@ -269,9 +288,10 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"SUSTAIN_B", 0.7f}, {"RELEASE_B", 1.2f}, {"CUTOFF_B", 2800.0f},
        {"RESONANCE_B", 0.25f}, {"TUNE_B", 12.0f}, {"FINE_B", 4.0f},
        {"FILTER_ENV_B", 0.3f}, {"KEY_TRACK_B", 0.5f}, {"PAN_B", 0.9f},
-       {"MIX", 0.5f}, {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 6.0f},
+       {"MIX", 0.5f}, {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 24.0f},
        {"MIX_RANDOM", 1.0f}, {"TIDE", 0.6f}, {"DRIVE", 0.15f}, {"VEL_AMP", 0.6f},
        {"VEL_FILTER", 0.5f},
+       {"MIX_SPREAD", 0.90f},
      }},
     {"MOTION", "HEARTBEAT",
      {
@@ -284,6 +304,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"KEY_TRACK_B", 0.3f}, {"PAN_B", 0.2f}, {"MIX", 0.5f},
        {"MIX_DEPTH", 0.5f}, {"MIX_RATE", 4.0f}, {"MIX_RANDOM", 0.05f},
        {"TIDE", 0.7f}, {"DRIVE", 0.1f}, {"VEL_AMP", 0.5f}, {"VEL_FILTER", 0.3f},
+       {"MIX_SHAPE", -0.60f},
      }},
     {"TEXTURES", "TAPE GHOSTS",
      {
@@ -294,9 +315,10 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"DECAY_B", 1.5f}, {"SUSTAIN_B", 1.0f}, {"RELEASE_B", 4.5f},
        {"CUTOFF_B", 3000.0f}, {"RESONANCE_B", 0.3f}, {"OVERTONE_B", 0.3f},
        {"NOISE_B", 0.35f}, {"TUNE_B", 12.0f}, {"PAN_B", 0.5f}, {"MIX", 0.5f},
-       {"MIX_DEPTH", 0.4f}, {"MIX_RATE", 3.0f}, {"MIX_RANDOM", 0.6f},
+       {"MIX_DEPTH", 0.4f}, {"MIX_RATE", 28.0f}, {"MIX_RANDOM", 0.6f},
        {"TIDE", 0.5f}, {"TIDE_PITCH", 0.4f}, {"VEL_AMP", 0.3f},
        {"VEL_FILTER", 0.2f},
+       {"MIX_SPREAD", 0.60f}, {"MIX_SHAPE", -0.20f},
      }},
     {"TEXTURES", "GHOST BELLS",
      {
@@ -307,8 +329,9 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"SUSTAIN_B", 0.0f}, {"RELEASE_B", 2.5f}, {"CUTOFF_B", 8000.0f},
        {"OVERTONE_B", 0.4f}, {"OVERTONE_BRIGHT_B", 0.8f},
        {"OVERTONE_COUNT_B", 6.0f}, {"TUNE_B", 19.0f}, {"PAN_B", 0.7f},
-       {"MIX", 0.5f}, {"MIX_DEPTH", 0.35f}, {"MIX_RATE", 4.0f},
+       {"MIX", 0.5f}, {"MIX_DEPTH", 0.35f}, {"MIX_RATE", 20.0f},
        {"MIX_RANDOM", 0.5f}, {"TIDE", 0.3f}, {"VEL_FILTER", 0.4f},
+       {"MIX_SPREAD", 0.70f}, {"MIX_SHAPE", 0.30f},
      }},
     {"TEXTURES", "STATIC RAIN",
      {
@@ -319,8 +342,9 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"SUSTAIN_B", 0.8f}, {"RELEASE_B", 2.8f}, {"CUTOFF_B", 4500.0f},
        {"RESONANCE_B", 0.4f}, {"NOISE_B", 0.5f}, {"TUNE_B", 12.0f},
        {"FILTER_ENV_B", -0.3f}, {"PAN_B", 0.6f}, {"MIX", 0.5f},
-       {"MIX_DEPTH", 0.3f}, {"MIX_RATE", 5.0f}, {"MIX_RANDOM", 0.7f},
+       {"MIX_DEPTH", 0.3f}, {"MIX_RATE", 24.0f}, {"MIX_RANDOM", 0.7f},
        {"TIDE", 0.4f}, {"VEL_AMP", 0.4f},
+       {"MIX_SPREAD", 0.80f}, {"MIX_SHAPE", 0.40f},
      }},
     {"BASS", "DUSTY BASS",
      {
@@ -363,7 +387,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"DECAY_B", 0.3f}, {"SUSTAIN_B", 0.8f}, {"RELEASE_B", 0.15f},
        {"CUTOFF_B", 1800.0f}, {"RESONANCE_B", 0.45f}, {"TUNE_B", -12.0f},
        {"KEY_TRACK_B", 0.3f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.5f},
-       {"MIX_RATE", 5.0f}, {"TIDE", 1.0f}, {"VOICE_MODE", 1.0f},
+       {"MIX_RATE", 11.0f}, {"TIDE", 1.0f}, {"VOICE_MODE", 1.0f},
        {"GLIDE", 0.05f}, {"DRIVE", 0.35f}, {"VEL_AMP", 0.6f},
        {"VEL_FILTER", 0.3f},
      }},
@@ -390,6 +414,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"CUTOFF_B", 200.0f}, {"TUNE_B", -12.0f}, {"KEY_TRACK_B", 0.3f},
        {"MIX", 0.45f}, {"MIX_DEPTH", 0.2f}, {"MIX_RATE", 1.0f}, {"TIDE", 0.3f},
        {"DRIVE", 0.08f}, {"VEL_AMP", 0.4f}, {"VEL_FILTER", 0.2f},
+       {"MIX_SPREAD", 0.30f}, {"MIX_SHAPE", 0.20f},
      }},
     {"KEYS", "GLASS BELL",
      {
@@ -401,6 +426,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"RESONANCE_B", 0.14f}, {"OVERTONE_B", 0.3f}, {"OVERTONE_BRIGHT_B", 0.7f},
        {"NOISE_B", 0.02f}, {"PAN_B", 0.4f}, {"MIX", 0.45f}, {"MIX_DEPTH", 0.2f},
        {"MIX_RATE", 4.0f},
+       {"MIX_SPREAD", 0.50f},
      }},
     {"KEYS", "CLAV FUNK",
      {
@@ -424,6 +450,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"OVERTONE_B", 0.2f}, {"TUNE_B", 12.0f}, {"FINE_B", 4.0f},
        {"PAN_B", 0.3f}, {"MIX", 0.35f}, {"MIX_DEPTH", 0.1f}, {"MIX_RATE", 3.0f},
        {"TIDE_PITCH", 0.08f}, {"VEL_AMP", 0.7f}, {"VEL_FILTER", 0.5f},
+       {"MIX_SPREAD", 0.50f},
      }},
     {"KEYS", "SOUL STAB",
      {
@@ -446,9 +473,10 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"SUSTAIN_B", 0.0f}, {"RELEASE_B", 0.5f}, {"CUTOFF_B", 4200.0f},
        {"RESONANCE_B", 0.2f}, {"TUNE_B", 12.0f}, {"FINE_B", 6.0f},
        {"FILTER_ENV_B", 0.4f}, {"KEY_TRACK_B", 0.6f}, {"PAN_B", 0.5f},
-       {"MIX", 0.4f}, {"MIX_DEPTH", 0.25f}, {"MIX_RATE", 4.0f},
+       {"MIX", 0.4f}, {"MIX_DEPTH", 0.25f}, {"MIX_RATE", 21.0f},
        {"MIX_RANDOM", 0.1f}, {"TIDE", 0.3f}, {"VEL_AMP", 0.7f},
        {"VEL_FILTER", 0.6f},
+       {"MIX_SPREAD", 0.60f},
      }},
     {"LEADS", "MINI LEAD",
      {
@@ -508,6 +536,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"KEY_TRACK_B", 0.7f}, {"PAN_B", 0.5f}, {"MIX", 0.5f},
        {"MIX_DEPTH", 0.15f}, {"MIX_RATE", 5.0f}, {"MIX_RANDOM", 0.1f},
        {"DRIVE", 0.15f}, {"VEL_AMP", 0.6f},
+       {"MIX_SPREAD", 0.40f},
      }},
   };
 

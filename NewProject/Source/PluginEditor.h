@@ -108,7 +108,7 @@ private:
   static constexpr int tideIndex = numKnobs + 4;
   static constexpr int velocityAmpIndex = numKnobs + 5;
   static constexpr int velocityFilterIndex = numKnobs + 6;
-  static constexpr int numModKnobs = 9;
+  static constexpr int numModKnobs = 11;
 
   void setActiveControl(int index);
   void setActiveWave(int layer);

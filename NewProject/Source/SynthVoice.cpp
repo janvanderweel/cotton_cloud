@@ -368,6 +368,7 @@ SynthVoice::SynthVoice() {
   // the default juce::Random seed is 1 for every instance, which would make
   // all voices drift and hiss in lockstep
   random.setSeedRandomly();
+  lfoOffset = random.nextFloat();
 
   const auto noiseSeed = (juce::uint32)random.nextInt64();
   layers[0].noise.setSeed(noiseSeed);
@@ -376,6 +377,11 @@ SynthVoice::SynthVoice() {
 
 bool SynthVoice::canPlaySound(juce::SynthesiserSound *sound) {
   return dynamic_cast<SynthSound *>(sound) != nullptr;
+}
+
+void SynthVoice::finishNote() {
+  clearCurrentNote();
+  lfoOffset = random.nextFloat();
 }
 
 void SynthVoice::startNote(int midiNoteNumber, float velocity,
@@ -466,7 +472,7 @@ void SynthVoice::stopNote(float velocity, bool allowTailOff) {
       layer.adsr.reset();
       layer.filterAdsr.reset();
     }
-    clearCurrentNote();
+    finishNote();
   }
 }
 
@@ -566,7 +572,7 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float> &outputBuffer,
   }
 
   if (!anyEnvelopeActive)
-    clearCurrentNote();
+    finishNote();
 }
 
 bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,

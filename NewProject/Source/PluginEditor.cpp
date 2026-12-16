@@ -35,16 +35,17 @@ const juce::String knobNames[kKnobsPerLayer] = {
     "AMOUNT",  "BRIGHT", "BALANCE", "COUNT",   "NOISE",
     "TUNE",    "FINE",   "ENV",     "KEY",    "PAN"};
 
-const char *const modParamIds[9] = {"MIX_DEPTH", "MIX_RATE", "MIX_RANDOM",
+const char *const modParamIds[11] = {"MIX_DEPTH", "MIX_RATE", "MIX_RANDOM",
                                     "TIDE",      "VEL_AMP",  "VEL_FILTER",
-                                    "GLIDE",     "DRIVE",    "TIDE_PITCH"};
+                                    "GLIDE",     "DRIVE",    "TIDE_PITCH",
+                                    "MIX_SHAPE", "MIX_SPREAD"};
 
-const juce::String modNames[9] = {"DEPTH",   "RATE",     "RND",   "TIDE",
+const juce::String modNames[11] = {"DEPTH",   "RATE",     "RND",   "TIDE",
                                   "VEL AMP", "VEL FILT", "GLIDE", "DRIVE",
-                                  "PITCH"};
+                                  "PITCH", "SHAPE", "SPREAD"};
 
-const double modDefaults[9] = {0.0, (double)dusty::defaultMixRateIndex, 0.0,
-                               0.0, 1.0, 0.25, 0.0, 0.0, 0.0};
+const double modDefaults[11] = {0.0, (double)dusty::defaultMixRateIndex, 0.0,
+                               0.0, 1.0, 0.25, 0.0, 0.0, 0.0, 0.0, 0.0};
 
 const double defaultValues[kKnobsPerLayer] = {0.1, 0.1, 1.0, 0.4, 2000.0,
                                               0.1, 0.0, 0.5, 0.5, 6.0,
@@ -82,6 +83,9 @@ juce::String formatMod(int i, double value) {
     return formatGlide(value);
   if (i == 8)
     return (value > 0.05 ? "+" : "") + juce::String(value, 1) + " ST";
+  if (i == 9)
+    return (value > 0.005 ? "+" : "") +
+           juce::String(juce::roundToInt(value * 100.0)) + " %";
   return formatPercent(value);
 }
 
@@ -376,11 +380,11 @@ DustySynthAudioProcessorEditor::DustySynthAudioProcessorEditor(
         audioProcessor.apvts, modParamIds[i], slider);
 
     const bool stepped = (i == 1);
-    const bool bipolar = (i == 8);
+    const bool bipolar = (i == 8 || i == 9);
 
     // tide pitch is in tenths of a semitone, so its detent is narrow too
     if (bipolar)
-      slider.setCentreDetent(true, 0.002);
+      slider.setCentreDetent(true, i == 9 ? 0.02 : 0.002);
 
     slider.getProperties().set(
         dusty::knobStyleProperty,
@@ -638,13 +642,13 @@ void DustySynthAudioProcessorEditor::resized() {
   // the signal chain along the bottom, left to right: velocity and tide
   // shape the channels, the mix combines them, and drive colours the output
   {
-    constexpr int cell = 56;
+    constexpr int cell = 52;
     constexpr int knobSize = 42;
-    constexpr int arrowGap = 32;
+    constexpr int arrowGap = 18;
     constexpr int mixBlockWidth = 14 + 210 + 4 + 14 + 46;
 
     const int groupWidths[4] = {2 * cell, 2 * cell,
-                                mixBlockWidth + 8 + 3 * cell, cell};
+                                mixBlockWidth + 8 + 5 * cell, cell};
     const int total = groupWidths[0] + groupWidths[1] + groupWidths[2] +
                       groupWidths[3] + 3 * arrowGap;
     const int y0 = panelRects[0].getBottom() + 14;
@@ -683,7 +687,9 @@ void DustySynthAudioProcessorEditor::resized() {
         const int lfoX = x + mixBlockWidth + 8;
         placeKnob(0, lfoX);
         placeKnob(1, lfoX + cell);
-        placeKnob(2, lfoX + 2 * cell);
+        placeKnob(9, lfoX + 2 * cell);
+        placeKnob(2, lfoX + 3 * cell);
+        placeKnob(10, lfoX + 4 * cell);
       } else { // output: drive
         placeKnob(7, x);
       }
@@ -1347,6 +1353,12 @@ juce::String DustySynthAudioProcessorEditor::controlLabel(int index) const {
 
   if (index == modDepthIndex + 8)
     return "MOTION  " + dot() + "  TIDE PITCH  " + dot() + "  B";
+
+  if (index == modDepthIndex + 9)
+    return "MIX  " + dot() + "  SHAPE";
+
+  if (index == modDepthIndex + 10)
+    return "MIX  " + dot() + "  SPREAD  " + dot() + "  VOICE PHASE";
 
   const int layer = index / knobsPerLayer;
   const int kind = index % knobsPerLayer;

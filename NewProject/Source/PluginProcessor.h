@@ -99,6 +99,8 @@ private:
   std::atomic<float> *mixDepthParameter = nullptr;
   std::atomic<float> *mixRateParameter = nullptr;
   std::atomic<float> *mixRandomParameter = nullptr;
+  std::atomic<float> *mixShapeParameter = nullptr;
+  std::atomic<float> *mixSpreadParameter = nullptr;
   std::atomic<float> *velocityAmpParameter = nullptr;
   std::atomic<float> *velocityFilterParameter = nullptr;
   std::atomic<float> *tideParameter = nullptr;
