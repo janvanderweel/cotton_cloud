@@ -39,6 +39,17 @@ constexpr int controlStep = 16;
 // glide steps are this long; overtone gains are recomputed at each one
 constexpr int glideStep = 32;
 
+// the ladder and notch filters trade places over this many samples
+constexpr float notchFadeSamples = 512.0f;
+
+// the layer fades out and in over this many samples around a ladder mode change
+constexpr float modeChangeFadeSamples = 128.0f;
+
+// Level trim per filter type, so changing type does not change the loudness
+// much. Measured on a saw with the default cutoff, relative to LP24.
+constexpr std::array<float, dusty::numFilterTypes> filterTypeGain{
+    {1.0f, 1.0f, 2.2f, 3.0f, 0.75f}};
+
 // TIDE sweeps the pitch of this layer, which is what moves a hard sync
 constexpr size_t tidePitchLayer = 1;
 
@@ -417,6 +428,11 @@ void SynthVoice::startNote(int midiNoteNumber, float velocity,
     layer.currentLevelCompensation = 1.0f;
     layer.noise.reset();
     layer.filter.reset();
+    applyPendingLadderMode(layer);
+    layer.duck = 1.0f;
+    layer.notch.reset();
+    layer.notchMix = layer.filterType == dusty::filterNotch ? 1.0f : 0.0f;
+    layer.notchRunning = layer.notchMix > 0.0f;
     layer.filterEnvelope = 0.0f;
     updateFilterCutoff(layer);
     layer.adsr.reset();
@@ -520,8 +536,14 @@ void SynthVoice::prepareToPlay(double newSampleRate, int samplesPerBlock,
 
     layer.filter.prepare(spec);
     layer.filter.setMode(juce::dsp::LadderFilterMode::LPF24);
+    layer.ladderMode = (int)juce::dsp::LadderFilterMode::LPF24;
+    layer.pendingLadderMode = -1;
+    layer.duck = 1.0f;
     layer.filter.setCutoffFrequencyHz(2000.0f);
     layer.filter.setResonance(0.1f);
+    layer.notch.prepare(newSampleRate, spec.numChannels);
+    layer.notchMix = 0.0f;
+    layer.notchRunning = false;
     layer.appliedFilterCutoff = -1.0f;
     updateFilterCutoff(layer);
 
@@ -538,6 +560,7 @@ void SynthVoice::prepareToPlay(double newSampleRate, int samplesPerBlock,
   synthBuffer.setSize(numPreparedChannels, maxBlockSize);
   layerBuffer.setSize(numPreparedChannels, maxBlockSize);
   postFilterOvertoneBuffer.setSize(numPreparedChannels, maxBlockSize);
+  notchBuffer.setSize(numPreparedChannels, maxBlockSize);
   synthBuffer.clear();
   layerBuffer.clear();
   postFilterOvertoneBuffer.clear();
@@ -657,11 +680,6 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
           numSamples);
     }
 
-    juce::dsp::AudioBlock<float> layerBlock(layerBuffer);
-    auto activeBlock =
-        layerBlock.getSubsetChannelBlock(0, (size_t)numChannels)
-            .getSubBlock(0, (size_t)numSamples);
-
     // the cutoff follows the filter envelope in small steps
     for (int start = 0; start < numSamples; start += controlStep) {
       const int length = juce::jmin(controlStep, numSamples - start);
@@ -671,8 +689,7 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
 
       updateFilterCutoff(layer);
 
-      auto part = activeBlock.getSubBlock((size_t)start, (size_t)length);
-      layer.filter.process(juce::dsp::ProcessContextReplacing<float>(part));
+      processFilterStep(layer, start, length, numChannels);
     }
 
     for (int channel = 0; channel < numChannels; ++channel)
@@ -686,8 +703,9 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
     layerBuffer.applyGain(0, numSamples, velocityGain);
 
     const float compensationStart = layer.currentLevelCompensation;
-    const float compensationTarget = layer.overtones.getLevelCompensation(
-        layer.oscillator.getNominalRms());
+    const float compensationTarget =
+        layer.overtones.getLevelCompensation(layer.oscillator.getNominalRms()) *
+        filterTypeGain[(size_t)layer.filterType];
     const float compensationEnd =
         compensationTarget +
         (compensationStart - compensationTarget) *
@@ -776,6 +794,36 @@ void SynthVoice::updateLayer(int layerIndex, const LayerSettings &settings) {
   if (parametersDiffer(layer.resonance, settings.resonance)) {
     layer.resonance = settings.resonance;
     layer.filter.setResonance(settings.resonance);
+    layer.notch.setResonance(settings.resonance);
+  }
+
+  const int filterType =
+      juce::jlimit(0, dusty::numFilterTypes - 1, settings.filterType);
+
+  if (layer.filterType != filterType) {
+    layer.filterType = filterType;
+
+    // the notch has its own filter, so the ladder keeps its last mode
+    int mode = layer.ladderMode;
+
+    switch (filterType) {
+    case dusty::filterLowPass24:
+      mode = (int)juce::dsp::LadderFilterMode::LPF24;
+      break;
+    case dusty::filterLowPass12:
+      mode = (int)juce::dsp::LadderFilterMode::LPF12;
+      break;
+    case dusty::filterBandPass:
+      mode = (int)juce::dsp::LadderFilterMode::BPF12;
+      break;
+    case dusty::filterHighPass:
+      mode = (int)juce::dsp::LadderFilterMode::HPF12;
+      break;
+    default:
+      break;
+    }
+
+    layer.pendingLadderMode = mode != layer.ladderMode ? mode : -1;
   }
 }
 
@@ -802,7 +850,158 @@ void SynthVoice::updateFilterCutoff(Layer &layer) {
       juce::jlimit(20.0f, 20000.0f, layer.cutoff * std::exp2(offsetOctaves));
   if (parametersDiffer(cutoff, layer.appliedFilterCutoff)) {
     layer.filter.setCutoffFrequencyHz(cutoff);
+    layer.notch.setCutoff(cutoff);
     layer.appliedFilterCutoff = cutoff;
+  }
+}
+
+void SynthVoice::applyPendingLadderMode(Layer &layer) {
+  if (layer.pendingLadderMode < 0)
+    return;
+
+  layer.filter.setMode((juce::dsp::LadderFilterMode)layer.pendingLadderMode);
+  layer.ladderMode = layer.pendingLadderMode;
+  layer.pendingLadderMode = -1;
+}
+
+void SynthVoice::processFilterStep(Layer &layer, int start, int length,
+                                   int numChannels) {
+  // the layer is silent here, so the reset that comes with a mode change
+  // cannot be heard
+  if (layer.duck <= 0.0f)
+    applyPendingLadderMode(layer);
+
+  processFilters(layer, start, length, numChannels);
+
+  const float duckTarget = layer.pendingLadderMode >= 0 ? 0.0f : 1.0f;
+
+  if (layer.duck == 1.0f && duckTarget == 1.0f)
+    return;
+
+  const float step = 1.0f / modeChangeFadeSamples;
+  float duck = layer.duck;
+
+  for (int channel = 0; channel < numChannels; ++channel) {
+    auto *data = layerBuffer.getWritePointer(channel) + start;
+    duck = layer.duck;
+
+    for (int i = 0; i < length; ++i) {
+      duck = duckTarget > duck ? juce::jmin(duckTarget, duck + step)
+                               : juce::jmax(duckTarget, duck - step);
+      data[i] *= duck;
+    }
+  }
+
+  layer.duck = duck;
+}
+
+void SynthVoice::processFilters(Layer &layer, int start, int length,
+                                int numChannels) {
+  juce::dsp::AudioBlock<float> block(layerBuffer);
+  auto part = block.getSubsetChannelBlock(0, (size_t)numChannels)
+                  .getSubBlock((size_t)start, (size_t)length);
+
+  const float notchTarget = layer.filterType == dusty::filterNotch ? 1.0f : 0.0f;
+
+  if (notchTarget == 0.0f && layer.notchMix <= 0.0f) {
+    layer.notchRunning = false;
+    layer.filter.process(juce::dsp::ProcessContextReplacing<float>(part));
+    return;
+  }
+
+  // a filter that was idle starts from silence; the crossfade hides it
+  if (!layer.notchRunning) {
+    layer.notch.reset();
+    layer.notchRunning = true;
+  }
+
+  // both filters see the same input; the ladder keeps running so it is warm
+  // when the notch is left again
+  for (int channel = 0; channel < numChannels; ++channel) {
+    auto *notched = notchBuffer.getWritePointer(channel) + start;
+    juce::FloatVectorOperations::copy(
+        notched, layerBuffer.getReadPointer(channel) + start, length);
+    layer.notch.process(channel, notched, length);
+  }
+
+  layer.filter.process(juce::dsp::ProcessContextReplacing<float>(part));
+
+  const float startMix = layer.notchMix;
+  const float step = 1.0f / notchFadeSamples;
+
+  for (int channel = 0; channel < numChannels; ++channel) {
+    auto *ladder = layerBuffer.getWritePointer(channel) + start;
+    const auto *notched = notchBuffer.getReadPointer(channel) + start;
+    float mix = startMix;
+
+    for (int i = 0; i < length; ++i) {
+      mix = notchTarget > mix ? juce::jmin(notchTarget, mix + step)
+                              : juce::jmax(notchTarget, mix - step);
+      ladder[i] += mix * (notched[i] - ladder[i]);
+    }
+
+    layer.notchMix = mix;
+  }
+}
+
+//==============================================================================
+void NotchFilter::prepare(double newSampleRate, int numChannels) {
+  sampleRate = newSampleRate;
+  states.assign((size_t)juce::jmax(1, numChannels), State{});
+  dirty = true;
+}
+
+void NotchFilter::reset() {
+  for (auto &state : states)
+    state = State{};
+}
+
+void NotchFilter::setCutoff(float hz) {
+  if (!parametersDiffer(cutoff, hz))
+    return;
+
+  cutoff = hz;
+  dirty = true;
+}
+
+void NotchFilter::setResonance(float newResonance) {
+  if (!parametersDiffer(resonance, newResonance))
+    return;
+
+  resonance = newResonance;
+  dirty = true;
+}
+
+void NotchFilter::updateCoefficients() {
+  // keep the tangent well away from the pole at Nyquist
+  const double limited = juce::jmin((double)cutoff, 0.45 * sampleRate);
+  const float g = (float)std::tan(juce::MathConstants<double>::pi * limited /
+                                  sampleRate);
+
+  // damping from 1.5 (wide) down to 0.1 (narrow)
+  k = 1.5f * std::pow(0.1f / 1.5f, resonance);
+  a1 = 1.0f / (1.0f + g * (g + k));
+  a2 = g * a1;
+  a3 = g * a2;
+  dirty = false;
+}
+
+void NotchFilter::process(int channel, float *data, int numSamples) {
+  if (dirty)
+    updateCoefficients();
+
+  auto &state = states[(size_t)juce::jmin(channel, (int)states.size() - 1)];
+
+  for (int i = 0; i < numSamples; ++i) {
+    const float v0 = data[i];
+    const float v3 = v0 - state.ic2eq;
+    const float v1 = a1 * state.ic1eq + a2 * v3;
+    const float v2 = state.ic2eq + a2 * state.ic1eq + a3 * v3;
+    state.ic1eq = 2.0f * v1 - state.ic1eq;
+    state.ic2eq = 2.0f * v2 - state.ic2eq;
+
+    // low pass plus high pass: everything except the band around the cutoff
+    data[i] = v0 - k * v1;
   }
 }
 

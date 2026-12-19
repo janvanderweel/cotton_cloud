@@ -87,6 +87,7 @@ private:
     std::atomic<float> *filterEnvelope = nullptr;
     std::atomic<float> *keyTrack = nullptr;
     std::atomic<float> *pan = nullptr;
+    std::atomic<float> *filterType = nullptr;
   };
 
   LayerParameters findLayerParameters(const juce::String &suffix,

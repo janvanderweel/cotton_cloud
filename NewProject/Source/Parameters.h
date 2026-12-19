@@ -35,6 +35,21 @@ inline juce::StringArray waveformLabels() {
           "SHARK-TOOTH", "WIDE PULSE", "NARROW PULSE"};
 }
 
+/** Filter types, in parameter order. New types go at the end so saved
+    projects and presets keep their sound. */
+enum FilterType : int {
+  filterLowPass24 = 0,
+  filterLowPass12,
+  filterBandPass,
+  filterHighPass,
+  filterNotch,
+  numFilterTypes
+};
+
+inline juce::StringArray filterTypeLabels() {
+  return {"LP24", "LP12", "BP", "HP", "NOTCH"};
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 } // namespace dusty

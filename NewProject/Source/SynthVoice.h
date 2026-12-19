@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include "Parameters.h"
 #include "SynthSound.h"
 #include <JuceHeader.h>
 
@@ -140,6 +141,38 @@ private:
   float levelSmooth = 0.0025f;
 };
 
+/** A state-variable filter (topology-preserving transform) with a notch
+    output. The ladder filter has no notch, so this one runs next to it and
+    the layer crossfades between the two when the notch is chosen. */
+class NotchFilter {
+public:
+  void prepare(double newSampleRate, int numChannels);
+  void reset();
+  void setCutoff(float hz);
+
+  /** 0 = a wide, shallow dip, 1 = a narrow, deep one. */
+  void setResonance(float newResonance);
+
+  /** Filters one channel in place. */
+  void process(int channel, float *data, int numSamples);
+
+private:
+  void updateCoefficients();
+
+  struct State {
+    float ic1eq = 0.0f;
+    float ic2eq = 0.0f;
+  };
+
+  std::vector<State> states;
+  double sampleRate = 44100.0;
+  float cutoff = 2000.0f;
+  float resonance = 0.1f;
+  float k = 1.0f;
+  float a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
+  bool dirty = true;
+};
+
 /** Everything the processor sends a voice once per block. */
 struct LayerSettings {
   int waveform = DustyOscillator::saw;
@@ -149,6 +182,7 @@ struct LayerSettings {
   float release = 0.4f;
   float cutoff = 2000.0f;
   float resonance = 0.1f;
+  int filterType = dusty::filterLowPass24;
   float overtone = 0.0f;
   float overtoneBright = 0.5f;
   float overtoneBalance = 0.5f;
@@ -219,6 +253,15 @@ private:
     OvertoneGenerator overtones;
     NoiseGenerator noise;
     juce::dsp::LadderFilter<float> filter;
+    NotchFilter notch;
+    int filterType = dusty::filterLowPass24;
+    float notchMix = 0.0f; // 0 = ladder only, 1 = notch only
+    bool notchRunning = false;
+    // Changing the ladder's mode resets it, so the layer fades out, changes
+    // the mode while silent and fades back in.
+    int ladderMode = (int)juce::dsp::LadderFilterMode::LPF24;
+    int pendingLadderMode = -1;
+    float duck = 1.0f;
     juce::ADSR adsr;
     juce::ADSR filterAdsr; // same shape as adsr, drives the cutoff sweep
     juce::ADSR::Parameters adsrParams;
@@ -241,6 +284,9 @@ private:
   };
 
   void updateFilterCutoff(Layer &layer);
+  void processFilterStep(Layer &layer, int start, int length, int numChannels);
+  void processFilters(Layer &layer, int start, int length, int numChannels);
+  static void applyPendingLadderMode(Layer &layer);
   void applyFrequencies();
   void applyFrequency(Layer &layer);
   void startGlide(double fromFrequency);
@@ -256,6 +302,7 @@ private:
   juce::AudioBuffer<float> synthBuffer;
   juce::AudioBuffer<float> layerBuffer;
   juce::AudioBuffer<float> postFilterOvertoneBuffer;
+  juce::AudioBuffer<float> notchBuffer;
 
   GlideContext *glide = nullptr;
   bool syncEnabled = false;
