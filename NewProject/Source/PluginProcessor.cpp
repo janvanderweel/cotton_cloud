@@ -85,6 +85,7 @@ DustySynthAudioProcessor::findLayerParameters(const juce::String &suffix,
   p.filterEnvelope = find("FILTER_ENV");
   p.keyTrack = find("KEY_TRACK");
   p.pan = find("PAN");
+  p.filterType = find("FILTER_TYPE");
   return p;
 }
 
@@ -108,6 +109,7 @@ DustySynthAudioProcessor::readLayerSettings(const LayerParameters &p) {
   s.filterEnvelope = p.filterEnvelope->load();
   s.keyTrack = p.keyTrack->load();
   s.pan = p.pan->load();
+  s.filterType = juce::roundToInt(p.filterType->load());
   return s;
 }
 

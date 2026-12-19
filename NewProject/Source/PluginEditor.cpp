@@ -328,6 +328,14 @@ DustySynthAudioProcessorEditor::DustySynthAudioProcessorEditor(
         layer == 0 ? juce::StringArray{"POLY", "MONO"}
                    : juce::StringArray{"FREE", "SYNC"});
     addAndMakeVisible(*modeSelectors[(size_t)layer]);
+
+    auto *filterTypeParameter = audioProcessor.apvts.getParameter(
+        layer == 0 ? "FILTER_TYPE" : "FILTER_TYPE_B");
+    jassert(filterTypeParameter != nullptr);
+
+    filterTypeSelectors[(size_t)layer] = std::make_unique<WaveSelector>(
+        *filterTypeParameter, dusty::filterTypeLabels());
+    addAndMakeVisible(*filterTypeSelectors[(size_t)layer]);
   }
 
   mixSlider.setSliderStyle(juce::Slider::LinearHorizontal);
@@ -459,6 +467,10 @@ DustySynthAudioProcessorEditor::DustySynthAudioProcessorEditor(
     modeSelectors[(size_t)layer]->onContextMenu = [this, layer] {
       showMidiMenu(-1, -1, layer == 0 ? "VOICE_MODE" : "SYNC");
     };
+
+    filterTypeSelectors[(size_t)layer]->onContextMenu = [this, layer] {
+      showMidiMenu(-1, -1, layer == 0 ? "FILTER_TYPE" : "FILTER_TYPE_B");
+    };
   }
 
   capturePresetBaseline();
@@ -546,6 +558,14 @@ void DustySynthAudioProcessorEditor::resized() {
                                           contentWidth, 12};
 
     waveSelectors[(size_t)layer]->setBounds(waveRects[(size_t)layer]);
+
+    // the filter type sits at the right end of the filter caption's rule
+    auto filterCaption = filterCaptionRects[(size_t)layer];
+    filterTypeRects[(size_t)layer] =
+        filterCaption.removeFromRight(filterTypeWidth)
+            .withSizeKeepingCentre(filterTypeWidth, 16);
+    filterTypeSelectors[(size_t)layer]->setBounds(
+        filterTypeRects[(size_t)layer]);
 
     // a row of equal cells with a knob in each; shared by every row below
     auto layoutRow = [&](int firstKind, int count, int nameY, int knobY,
@@ -963,7 +983,7 @@ void DustySynthAudioProcessorEditor::paintChannel(juce::Graphics &g,
   // group captions: a tiny technical glyph, the name, then a hairline
   auto drawCaption = [&g, ink, isDim](juce::Rectangle<int> area,
                                       const juce::String &text,
-                                      SectionIcon icon) {
+                                      SectionIcon icon, int reserveRight = 0) {
     auto iconArea = area.removeFromLeft(13);
     drawSectionIcon(g, icon,
                     iconArea.withSizeKeepingCentre(10, 9).toFloat(),
@@ -974,6 +994,8 @@ void DustySynthAudioProcessorEditor::paintChannel(juce::Graphics &g,
                      ink.withAlpha(isDim ? 0.34f : 0.50f), textArea,
                      juce::Justification::centredLeft, 2.0f);
 
+    area.removeFromRight(reserveRight);
+
     g.setColour(ink.withAlpha(isDim ? 0.08f : 0.13f));
     g.fillRect(area.getX(), area.getCentreY(), area.getWidth(), 1);
   };
@@ -981,7 +1003,8 @@ void DustySynthAudioProcessorEditor::paintChannel(juce::Graphics &g,
   drawCaption(pitchCaptionRects[(size_t)layer], "PITCH", SectionIcon::pitch);
   drawCaption(envCaptionRects[(size_t)layer], "ENVELOPE",
               SectionIcon::envelope);
-  drawCaption(filterCaptionRects[(size_t)layer], "FILTER", SectionIcon::filter);
+  drawCaption(filterCaptionRects[(size_t)layer], "FILTER", SectionIcon::filter,
+              filterTypeWidth + 8);
   drawCaption(textureCaptionRects[(size_t)layer], "TEXTURE",
               SectionIcon::texture);
 
@@ -1215,6 +1238,9 @@ void DustySynthAudioProcessorEditor::updateChannelEmphasis() {
 
     if (auto *wave = waveSelectors[(size_t)layer].get())
       wave->setAlpha(dim ? 0.75f : 1.0f);
+
+    if (auto *type = filterTypeSelectors[(size_t)layer].get())
+      type->setAlpha(dim ? 0.75f : 1.0f);
 
     repaint(panelRects[(size_t)layer]);
   }

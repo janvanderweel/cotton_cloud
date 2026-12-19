@@ -109,6 +109,7 @@ private:
   static constexpr int velocityAmpIndex = numKnobs + 5;
   static constexpr int velocityFilterIndex = numKnobs + 6;
   static constexpr int numModKnobs = 11;
+  static constexpr int filterTypeWidth = 240;
 
   void setActiveControl(int index);
   void setActiveWave(int layer);
@@ -151,6 +152,9 @@ private:
   // layer A: POLY/MONO, layer B: FREE/SYNC
   std::array<std::unique_ptr<WaveSelector>, numLayers> modeSelectors;
 
+  // the filter type sits on the filter caption row of each channel
+  std::array<std::unique_ptr<WaveSelector>, numLayers> filterTypeSelectors;
+
   DustyKnob mixSlider;
   std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>
       mixAttachment;
@@ -180,6 +184,7 @@ private:
   std::array<juce::Rectangle<int>, numLayers> modeRects;
   std::array<juce::Rectangle<int>, numLayers> envCaptionRects;
   std::array<juce::Rectangle<int>, numLayers> filterCaptionRects;
+  std::array<juce::Rectangle<int>, numLayers> filterTypeRects;
   std::array<juce::Rectangle<int>, numLayers> textureCaptionRects;
 
   juce::Rectangle<int> headerRect;

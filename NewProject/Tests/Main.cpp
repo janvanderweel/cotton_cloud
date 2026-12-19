@@ -828,6 +828,7 @@ public:
     s.filterEnvelope = get("FILTER_ENV");
     s.keyTrack = get("KEY_TRACK");
     s.pan = get("PAN");
+    s.filterType = juce::roundToInt(get("FILTER_TYPE"));
     return s;
   }
 
@@ -959,12 +960,12 @@ public:
     directory.createDirectory();
     setenv("DUSTY_PRESET_DIR", directory.getFullPathName().toRawUTF8(), 1);
 
-    beginTest("the factory bank has 40 grouped, uniquely named presets");
+    beginTest("the factory bank has 70 grouped, uniquely named presets");
     {
       TestProcessor processor;
       PresetManager presets(processor.apvts);
-      expectEquals(presets.getNumFactoryPresets(), 40);
-      expectEquals(presets.getNumPresets(), 40);
+      expectEquals(presets.getNumFactoryPresets(), 70);
+      expectEquals(presets.getNumPresets(), 70);
       expectEquals(presets.getCurrentName(), juce::String("INIT"));
       expectEquals(presets.getName(0), juce::String("INIT"));
 
@@ -1317,12 +1318,143 @@ public:
   }
 };
 
+//==============================================================================
+class FilterTypeTests : public juce::UnitTest {
+public:
+  FilterTypeTests() : juce::UnitTest("FilterTypes", "Dusty") {}
+
+  using Rig = VoiceTests::Rig;
+
+  static LayerSettings settings(int waveform, float cutoff, float resonance,
+                                int filterType) {
+    LayerSettings s;
+    s.waveform = waveform;
+    s.attack = 0.01f;
+    s.cutoff = cutoff;
+    s.resonance = resonance;
+    s.filterType = filterType;
+    return s;
+  }
+
+  /** RMS of the second half of a one second note on layer A. */
+  static float noteRms(const LayerSettings &s, int note) {
+    Rig rig;
+    rig.voice->setVelocitySensitivity(1.0f, 0.0f); // the cutoff stays put
+    rig.voice->updateLayer(0, s);
+    rig.queue(juce::MidiMessage::noteOn(1, note, 1.0f));
+    const auto out = rig.render(44100, 64);
+    return out.getRMSLevel(0, 22050, 22050);
+  }
+
+  void runTest() override {
+    beginTest("the type labels match the engine's filter types");
+    expectEquals(dusty::filterTypeLabels().size(),
+                 (int)dusty::numFilterTypes);
+
+    beginTest("the notch removes a tone at its cutoff, the others keep it");
+    {
+      constexpr int note = 81; // 880 Hz
+      const float lp24 = noteRms(settings(DustyOscillator::sine, 20000.0f, 0.0f,
+                                          dusty::filterLowPass24), note);
+      const float notch = noteRms(settings(DustyOscillator::sine, 880.0f, 0.3f,
+                                           dusty::filterNotch), note);
+      const float bp = noteRms(settings(DustyOscillator::sine, 880.0f, 0.3f,
+                                        dusty::filterBandPass), note);
+      expect(lp24 > 0.1f, "reference tone is audible");
+      expect(notch < 0.1f * lp24, "notch RMS " + juce::String(notch));
+      expect(bp > 0.1f * lp24, "band pass RMS " + juce::String(bp));
+    }
+
+    beginTest("high pass removes lows, band pass removes lows and highs");
+    {
+      constexpr int low = 45;   // 110 Hz
+      constexpr int high = 105; // 7.0 kHz
+      auto rms = [](int type, int note) {
+        return noteRms(settings(DustyOscillator::sine, 1500.0f, 0.1f, type),
+                       note);
+      };
+
+      const float hpLow = rms(dusty::filterHighPass, low);
+      const float bpLow = rms(dusty::filterBandPass, low);
+      const float lp12Low = rms(dusty::filterLowPass12, low);
+      const float lp12High = rms(dusty::filterLowPass12, high);
+      const float lp24High = rms(dusty::filterLowPass24, high);
+      const float hpHigh = rms(dusty::filterHighPass, high);
+
+      expect(hpLow < 0.1f * lp12Low, "HP low " + juce::String(hpLow));
+      expect(bpLow < 0.2f * lp12Low, "BP low " + juce::String(bpLow));
+      expect(lp12High < 0.25f * hpHigh, "LP12 high " + juce::String(lp12High));
+      expect(lp24High < 0.03f * hpHigh, "LP24 high " + juce::String(lp24High));
+    }
+
+    beginTest("changing type during a note stays finite and does not click (smooth tone)");
+    {
+      Rig rig;
+      rig.voice->setVelocitySensitivity(1.0f, 0.0f);
+      rig.voice->updateLayer(
+          0, settings(DustyOscillator::sine, 2000.0f, 0.2f,
+                      dusty::filterLowPass24));
+      rig.queue(juce::MidiMessage::noteOn(1, 57, 1.0f));
+      const auto warmUp = rig.render(22050, 64);
+
+      float worstJump = 0.0f;
+      bool finite = true;
+      float previous = warmUp.getSample(0, warmUp.getNumSamples() - 1);
+
+      for (int type : {dusty::filterNotch, dusty::filterLowPass12,
+                       dusty::filterHighPass, dusty::filterNotch,
+                       dusty::filterLowPass24}) {
+        rig.voice->updateLayer(
+            0, settings(DustyOscillator::sine, 2000.0f, 0.2f, type));
+        const auto out = rig.render(11025, 64);
+
+        for (int i = 0; i < out.getNumSamples(); ++i) {
+          const float v = out.getSample(0, i);
+          finite = finite && std::isfinite(v);
+          worstJump = juce::jmax(worstJump, std::abs(v - previous));
+          previous = v;
+        }
+      }
+
+      expect(finite);
+      expect(worstJump < 0.2f, "largest step " + juce::String(worstJump));
+    }
+
+    beginTest("filter types keep a similar loudness to LP24");
+    {
+      const bool verbose = std::getenv("DUSTY_AUDIT") != nullptr;
+      const float reference =
+          noteRms(settings(DustyOscillator::saw, 2000.0f, 0.1f,
+                           dusty::filterLowPass24), 48);
+
+      for (int type = 0; type < dusty::numFilterTypes; ++type) {
+        const float level = noteRms(
+            settings(DustyOscillator::saw, 2000.0f, 0.1f, type), 48);
+        const float db = juce::Decibels::gainToDecibels(level / reference);
+
+        if (verbose)
+          logMessage(dusty::filterTypeLabels()[type] + " " + juce::String(db) +
+                     " dB vs LP24");
+
+        // high pass and band pass take the fundamental away, so they stay
+        // somewhat quieter than the low passes at the same cutoff
+        const bool thin = type == dusty::filterBandPass ||
+                          type == dusty::filterHighPass;
+        expect(db < 3.0f && db > (thin ? -14.0f : -3.0f),
+               dusty::filterTypeLabels()[type] + " is " + juce::String(db) +
+                   " dB from LP24");
+      }
+    }
+  }
+};
+
 EngineTests engineTests;
 MixModulatorTests mixModulatorTests;
 OvertoneTests overtoneTests;
 VoiceTests voiceTests;
 PresetTests presetTests;
 PresetAuditTests presetAuditTests;
+FilterTypeTests filterTypeTests;
 MidiLearnTests midiLearnTests;
 
 } // namespace

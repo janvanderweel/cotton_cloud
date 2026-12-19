@@ -131,6 +131,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "MIX_SPREAD", "Mix Spread", 0.0f, 1.0f, 0.0f));
 
+  // Appended last: each layer's filter type (LP24 is the original sound).
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "FILTER_TYPE", "Filter Type", filterTypeLabels(), filterLowPass24));
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "FILTER_TYPE_B", "Filter Type B", filterTypeLabels(), filterLowPass24));
+
   return {params.begin(), params.end()};
 }
 

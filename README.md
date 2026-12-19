@@ -11,8 +11,9 @@ not an all-purpose synthesis or effects suite.
 The synth combines two independently adjustable layers, A and B. Each layer has
 a sine, triangle, saw, square, shark-tooth, wide pulse (1:3), or narrow pulse
 (1:4) oscillator, with coarse and fine tuning; an ADSR amplitude envelope; and a
-resonant low-pass filter with an envelope amount (positive or negative) and
-key tracking. The filter envelope follows the layer's ADSR. Blend the layers with the Mix control.
+resonant filter with an envelope amount (positive or negative) and key
+tracking. Each layer's filter type is chosen separately: low-pass 24 dB (the
+default) or 12 dB, band-pass, high-pass or notch. The filter envelope follows the layer's ADSR. Blend the layers with the Mix control.
 
 Each layer also has a texture section that adds harmonics above its oscillator
 and a touch of filtered pink noise. Shape the harmonics with controls for
@@ -47,8 +48,10 @@ the previous note, and Drive soft-clips the summed output.
 
 ## Presets
 
-The factory bank includes 40 presets in seven groups: drones, pads, motion,
-textures, bass, keys and leads. The motion group is built around the two
+The factory bank includes 70 presets in twelve groups: drones, pads, motion,
+textures, bass, keys and leads, plus five groups built around the filter types
+(high pass, band pass, notch, soft low-pass and split, where the two layers use
+different filters). The motion group is built around the two
 layers: tempo-synced crossfades that pan between channels, hard-sync sweeps
 driven by the Tide pitch control, and wobbling or gated timbres that follow the
 host tempo. Many presets place the layers left and right, so the crossfade also
