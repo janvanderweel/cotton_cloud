@@ -74,9 +74,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
 
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "MIX_DEPTH", "Mix Depth", 0.0f, 1.0f, 0.0f));
-  params.push_back(std::make_unique<juce::AudioParameterChoice>(
-      "MIX_RATE", "Mix Rate", dusty::mixRateLabels(),
-      dusty::defaultMixRateIndex));
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "MIX_RANDOM", "Mix Random", 0.0f, 1.0f, 0.0f));
 
@@ -136,6 +133,27 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       "FILTER_TYPE", "Filter Type", filterTypeLabels(), filterLowPass24));
   params.push_back(std::make_unique<juce::AudioParameterChoice>(
       "FILTER_TYPE_B", "Filter Type B", filterTypeLabels(), filterLowPass24));
+
+  // The LFO speed. It used to be one MIX_RATE index into a list of beat
+  // divisions, polyrhythms and free rates; presets and projects that still
+  // carry it are converted on load (see migrateLegacyRate).
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "RATE_MODE", "Rate Mode", rateModeLabels(), rateBeat));
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "RATE_DIV", "Rate Division", rateDivisionLabels(),
+      defaultRateDivision));
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "RATE_FEEL", "Rate Feel", rateFeelLabels(), 0));
+  params.push_back(std::make_unique<juce::AudioParameterInt>(
+      "RATE_CYCLES", "Rate Cycles", minRateCycles, maxRateCycles,
+      defaultRateCycles));
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "RATE_BARS", "Rate Bars", rateBarsLabels(), defaultRateBars));
+
+  juce::NormalisableRange<float> hzRange(minRateHz, maxRateHz);
+  hzRange.setSkewForCentre(1.0f);
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "RATE_HZ", "Rate Hz", hzRange, defaultRateHz));
 
   return {params.begin(), params.end()};
 }

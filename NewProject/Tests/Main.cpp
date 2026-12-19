@@ -62,7 +62,7 @@ public:
     {
       dusty::MixModulator modulator;
       modulator.prepare(44100.0);
-      const auto frame = modulator.advance(0.3f, 0.0f, 3, 0.0f, 0.0f, 120.0, 512);
+      const auto frame = modulator.advance(0.3f, 0.0f, dusty::RateSetting{}, 0.0f, 0.0f, 120.0, 512);
       expectWithinAbsoluteError(frame.startMix, 0.3f, 1.0e-6f);
       expectWithinAbsoluteError(frame.endMix, 0.3f, 1.0e-6f);
     }
@@ -73,7 +73,15 @@ public:
       modulator.prepare(48000.0);
 
       for (int i = 0; i < 2000; ++i) {
-        const auto frame = modulator.advance(0.9f, 1.0f, i % (int)dusty::mixRates().size(), 1.0f,
+        dusty::RateSetting rate;
+        rate.mode = i % dusty::numRateModes;
+        rate.division = i % 9;
+        rate.feel = i % 3;
+        rate.cycles = 1 + i % dusty::maxRateCycles;
+        rate.bars = i % 5;
+        rate.hz = 0.05 + (double)(i % 40);
+
+        const auto frame = modulator.advance(0.9f, 1.0f, rate, 1.0f,
                                              i % 3 - 1.0f, i % 2 ? 0.0 : 300.0, 256);
         expect(frame.startMix >= 0.0f && frame.startMix <= 1.0f);
         expect(frame.endMix >= 0.0f && frame.endMix <= 1.0f);
@@ -85,47 +93,116 @@ public:
       dusty::MixModulator modulator;
       modulator.prepare(48000.0);
       // 1/4 note at 120 bpm = 2 Hz, so half a second is one cycle
-      const auto frame = modulator.advance(0.5f, 0.4f, 4, 0.0f, 0.0f, 120.0, 24000);
+      dusty::RateSetting quarter;
+      quarter.division = 5; // 1/4
+      const auto frame =
+          modulator.advance(0.5f, 0.4f, quarter, 0.0f, 0.0f, 120.0, 24000);
       expectWithinAbsoluteError(frame.startMix, frame.endMix, 1.0e-3f);
     }
 
-    beginTest("the first eight rates keep their preset indices");
+    beginTest("every old MIX_RATE index converts to a setting with the same speed");
     {
-      const char *const expected[8] = {"4 BAR", "2 BAR", "1 BAR", "1/2",
-                                       "1/4",   "1/8",   "1/16",  "1/8 T"};
-      const auto &rates = dusty::mixRates();
-      expect(rates.size() > 8);
+      const auto &legacy = dusty::legacyMixRates();
+      expectEquals((int)legacy.size(), 33);
 
-      for (int i = 0; i < 8; ++i)
-        expectEquals(juce::String(rates[(size_t)i].label),
-                     juce::String(expected[i]));
+      int beat = 0, ratio = 0, time = 0;
+
+      for (int i = 0; i < (int)legacy.size(); ++i) {
+        const auto rate = dusty::rateFromLegacyIndex(i);
+
+        for (const double bpm : {60.0, 120.0, 173.0}) {
+          const double expected =
+              legacy[(size_t)i].hz > 0.0
+                  ? legacy[(size_t)i].hz
+                  : bpm / 60.0 / legacy[(size_t)i].beatsPerCycle;
+          expectWithinAbsoluteError(dusty::mixRateHz(rate, bpm), expected,
+                                    1.0e-9);
+        }
+
+        beat += rate.mode == dusty::rateBeat;
+        ratio += rate.mode == dusty::rateRatio;
+        time += rate.mode == dusty::rateTime;
+      }
+
+      // 3:4 BAR is three cycles in four bars, which is a triplet of 2 BAR
+      expectEquals(beat, 18);
+      expectEquals(ratio, 7);
+      expectEquals(time, 8);   // the free rates
+    }
+
+    beginTest("old indices keep their meaning: 1/2, dotted 1/8, 5:2 bar");
+    {
+      auto rate = dusty::rateFromLegacyIndex(3);
+      expectEquals(rate.mode, (int)dusty::rateBeat);
+      expectEquals(rate.division, 4);
+      expectEquals(rate.feel, 0);
+
+      rate = dusty::rateFromLegacyIndex(11); // 1/8 D
+      expectEquals(rate.division, 6);
+      expectEquals(rate.feel, 1);
+
+      rate = dusty::rateFromLegacyIndex(20); // 5:2 BAR
+      expectEquals(rate.mode, (int)dusty::rateRatio);
+      expectEquals(rate.cycles, 5);
+      expectEquals(dusty::rateBars[rate.bars], 2.0);
     }
 
     beginTest("rates compute cycles per second");
     {
-      const auto &rates = dusty::mixRates();
-      auto find = [&](const char *label) -> const dusty::MixRate & {
-        for (const auto &r : rates)
-          if (juce::String(r.label) == label)
-            return r;
-        jassertfalse;
-        return rates[0];
-      };
+      dusty::RateSetting rate;
 
       // 120 bpm: a bar lasts two seconds
-      expectWithinAbsoluteError(dusty::mixRateHz(find("1 BAR"), 120.0), 0.5,
+      rate.division = 3; // 1 BAR
+      expectWithinAbsoluteError(dusty::mixRateHz(rate, 120.0), 0.5, 1.0e-9);
+
+      rate.division = 5; // 1/4 dotted
+      rate.feel = 1;
+      expectWithinAbsoluteError(dusty::mixRateHz(rate, 120.0), 2.0 / 1.5,
                                 1.0e-9);
-      expectWithinAbsoluteError(dusty::mixRateHz(find("1/4 D"), 120.0),
-                                2.0 / 1.5, 1.0e-9);
-      expectWithinAbsoluteError(dusty::mixRateHz(find("5:1 BAR"), 120.0), 2.5,
+
+      rate.feel = 2; // 1/4 triplet
+      expectWithinAbsoluteError(dusty::mixRateHz(rate, 120.0), 3.0, 1.0e-9);
+
+      // any cycles against any bars, not only the old fixed picks
+      rate.mode = dusty::rateRatio;
+      rate.cycles = 11;
+      rate.bars = 3; // 4 bars
+      expectWithinAbsoluteError(dusty::mixRateHz(rate, 120.0), 11.0 / 8.0,
                                 1.0e-9);
-      expectWithinAbsoluteError(dusty::mixRateHz(find("7:4 BAR"), 120.0),
-                                7.0 / 8.0, 1.0e-9);
+
       // free rates ignore the tempo
-      expectWithinAbsoluteError(dusty::mixRateHz(find("1 Hz"), 60.0), 1.0,
-                                1.0e-9);
-      expectWithinAbsoluteError(dusty::mixRateHz(find("1 Hz"), 200.0), 1.0,
-                                1.0e-9);
+      rate.mode = dusty::rateTime;
+      rate.hz = 1.0;
+      expectWithinAbsoluteError(dusty::mixRateHz(rate, 60.0), 1.0, 1.0e-9);
+      expectWithinAbsoluteError(dusty::mixRateHz(rate, 200.0), 1.0, 1.0e-9);
+    }
+
+    beginTest("a preset list with an old MIX_RATE gets the new rate parameters");
+    {
+      std::vector<std::pair<juce::String, float>> values{
+          {"CUTOFF", 900.0f}, {"MIX_RATE", 25.0f}};
+      dusty::migrateLegacyRate(values);
+
+      auto has = [&](const juce::String &id, float expected) {
+        for (const auto &[key, value] : values)
+          if (key == id)
+            return std::abs(value - expected) < 1.0e-6f;
+        return false;
+      };
+
+      expect(has("CUTOFF", 900.0f));
+      expect(has("RATE_MODE", (float)dusty::rateTime));
+      expect(has("RATE_HZ", 0.05f));
+
+      for (const auto &entry : values)
+        expect(entry.first != "MIX_RATE");
+
+      // a list that already has the new parameters is left as it is
+      std::vector<std::pair<juce::String, float>> current{
+          {"RATE_MODE", 1.0f}, {"MIX_RATE", 3.0f}};
+      dusty::migrateLegacyRate(current);
+      expectEquals((int)current.size(), 1);
+      expectEquals(current[0].second, 1.0f);
     }
 
     beginTest("shape zero leaves the wave alone and any shape stays monotonic");
@@ -150,7 +227,7 @@ public:
     {
       dusty::MixModulator modulator;
       modulator.prepare(48000.0);
-      const auto frame = modulator.advance(0.5f, 0.4f, 3, 0.0f, 0.0f, 120.0, 4800);
+      const auto frame = modulator.advance(0.5f, 0.4f, dusty::RateSetting{}, 0.0f, 0.0f, 120.0, 4800);
       const auto shifted = frame.withPhaseOffset(0.5);
       expectWithinAbsoluteError(shifted.endMix - 0.5f, -(frame.endMix - 0.5f),
                                 1.0e-4f);
@@ -870,9 +947,10 @@ public:
         voice->setSyncEnabled(plainValue(apvts, "SYNC") > 0.5f);
       }
 
-      const int note = group == "BASS" ? 36
-                       : (group == "DRONES" || group == "PADS" ||
-                          group == "TEXTURES")
+      const int note = group == "GROUND" ? 36
+                       : (group == "NIGHTFALL" || group == "DREAMY" ||
+                          group == "DRIFT" || group == "GHOSTS" ||
+                          group == "SUNRISE" || group == "VOICES")
                            ? 48
                            : 60;
       const float attack = plainValue(apvts, "ATTACK");
@@ -960,12 +1038,37 @@ public:
     directory.createDirectory();
     setenv("DUSTY_PRESET_DIR", directory.getFullPathName().toRawUTF8(), 1);
 
-    beginTest("the factory bank has 70 grouped, uniquely named presets");
+    beginTest("a user preset saved with the old MIX_RATE still sounds the same");
+    {
+      // 1/8 dotted was index 11; the file knows nothing of the RATE_* ids
+      juce::XmlElement state("Parameters");
+      auto addParam = [&state](const char *id, double value) {
+        auto *param = state.createNewChildElement("PARAM");
+        param->setAttribute("id", id);
+        param->setAttribute("value", value);
+      };
+      addParam("CUTOFF", 777.0);
+      addParam("MIX_RATE", 11.0);
+      expect(state.writeTo(directory.getChildFile("OLD RATE.xml")));
+
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+      presets.selectPreset(indexOfPreset(presets, "OLD RATE"));
+      expectEquals(plainValue(processor.apvts, "RATE_MODE"), 0.0f);
+      expectEquals(plainValue(processor.apvts, "RATE_DIV"), 6.0f);
+      expectEquals(plainValue(processor.apvts, "RATE_FEEL"), 1.0f);
+      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), 777.0f,
+                                0.5f);
+
+      directory.getChildFile("OLD RATE.xml").deleteFile();
+    }
+
+    beginTest("the factory bank has 89 grouped, uniquely named presets");
     {
       TestProcessor processor;
       PresetManager presets(processor.apvts);
-      expectEquals(presets.getNumFactoryPresets(), 70);
-      expectEquals(presets.getNumPresets(), 70);
+      expectEquals(presets.getNumFactoryPresets(), 89);
+      expectEquals(presets.getNumPresets(), 89);
       expectEquals(presets.getCurrentName(), juce::String("INIT"));
       expectEquals(presets.getName(0), juce::String("INIT"));
 
@@ -1004,18 +1107,19 @@ public:
                                 0.001f);
       expectEquals(plainValue(processor.apvts, "OVERTONE_COUNT"), 5.0f);
 
-      // VELVET NEBULA sets the velocity, tide and mix-rate values
+      // VELVET NEBULA sets the velocity, tide and rate values
       presets.selectPreset(indexOfPreset(presets, "VELVET NEBULA"));
       expectWithinAbsoluteError(plainValue(processor.apvts, "VEL_AMP"), 0.55f,
                                 0.001f);
       expectWithinAbsoluteError(plainValue(processor.apvts, "TIDE"), 0.35f,
                                 0.001f);
-      expectEquals(plainValue(processor.apvts, "MIX_RATE"), 0.0f);
+      expectEquals(plainValue(processor.apvts, "RATE_MODE"), 0.0f);
+      expectEquals(plainValue(processor.apvts, "RATE_DIV"), 1.0f); // 4 BAR
 
       presets.selectPreset(0); // INIT puts everything back to the defaults
       expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), 2000.0f,
                                 0.5f);
-      expectEquals(plainValue(processor.apvts, "MIX_RATE"), 3.0f);
+      expectEquals(plainValue(processor.apvts, "RATE_DIV"), 4.0f); // 1/2
       expectWithinAbsoluteError(plainValue(processor.apvts, "VEL_AMP"), 1.0f,
                                 0.001f);
     }
@@ -1039,7 +1143,9 @@ public:
       expectEquals(plainValue(processor.apvts, "VOICE_MODE"), 1.0f);
       expectEquals(plainValue(processor.apvts, "TUNE_B"), -12.0f);
       // a dotted eighth, for a rolling wobble
-      expectEquals(plainValue(processor.apvts, "MIX_RATE"), 11.0f);
+      expectEquals(plainValue(processor.apvts, "RATE_MODE"), 0.0f);
+      expectEquals(plainValue(processor.apvts, "RATE_DIV"), 6.0f); // 1/8
+      expectEquals(plainValue(processor.apvts, "RATE_FEEL"), 1.0f); // dotted
 
       presets.selectPreset(indexOfPreset(presets, "ACID LINE"));
       expectWithinAbsoluteError(plainValue(processor.apvts, "DRIVE"), 0.3f,
@@ -1067,7 +1173,8 @@ public:
         synced += plainValue(apvts, "SYNC") > 0.5f;
         moving += plainValue(apvts, "MIX_DEPTH") >= 0.3f;
         rhythmic += plainValue(apvts, "MIX_DEPTH") >= 0.3f &&
-                    plainValue(apvts, "MIX_RATE") >= 4.0f;
+                    (plainValue(apvts, "RATE_MODE") > 0.5f ||
+                     plainValue(apvts, "RATE_DIV") >= 5.0f);
 
         // a panned pair should be a mirror image, not lopsided
         expectWithinAbsoluteError(plainValue(apvts, "PAN"),
@@ -1097,20 +1204,45 @@ public:
       }
     }
 
-    beginTest("the long-form pads and drones are really long and slow");
+    beginTest("the long-form drones are really long and slow");
     {
       TestProcessor processor;
       PresetManager presets(processor.apvts);
 
-      for (int i = 0; i < presets.getNumFactoryPresets(); ++i)
-        if (presets.getGroup(i) == "DRONES") {
-          presets.selectPreset(i);
-          expect(plainValue(processor.apvts, "ATTACK") >= 2.0f ||
-                     plainValue(processor.apvts, "ATTACK_B") >= 2.0f,
-                 presets.getName(i) + " attacks too quickly");
-          expect(plainValue(processor.apvts, "RELEASE") >= 3.0f,
-                 presets.getName(i) + " releases too quickly");
-        }
+      for (const char *name : {"SUBTERRANEAN", "FIFTH DRONE", "HOLLOW TONE",
+                               "SYNC HORIZON", "TIDAL BREATH"}) {
+        presets.selectPreset(indexOfPreset(presets, name));
+        expect(plainValue(processor.apvts, "ATTACK") >= 2.0f ||
+                   plainValue(processor.apvts, "ATTACK_B") >= 2.0f,
+               juce::String(name) + " attacks too quickly");
+        expect(plainValue(processor.apvts, "RELEASE") >= 3.0f,
+               juce::String(name) + " releases too quickly");
+      }
+    }
+
+    beginTest("the factory bank is grouped by feeling and use");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+
+      juce::StringArray groups;
+
+      for (int i = 1; i < presets.getNumFactoryPresets(); ++i)
+        groups.addIfNotAlreadyThere(presets.getGroup(i));
+
+      expectEquals(groups.joinIntoString(","),
+                   juce::String("SUNRISE,DREAMY,TENDER,VOICES,DRIFT,GHOSTS,"
+                                "NIGHTFALL,HEARTBEAT,GROOVE,GROUND,SPOTLIGHT"));
+
+      // the sound designer's picks sit where their use says
+      auto groupOf = [&](const char *name) {
+        return presets.getGroup(indexOfPreset(presets, name));
+      };
+
+      expectEquals(groupOf("DUSTY BASS"), juce::String("GROUND"));
+      expectEquals(groupOf("VELVET NEBULA"), juce::String("DREAMY"));
+      expectEquals(groupOf("MINI LEAD"), juce::String("SPOTLIGHT"));
+      expectEquals(groupOf("HEARTBEAT"), juce::String("HEARTBEAT"));
     }
 
     beginTest("next and previous wrap around");
@@ -1211,6 +1343,14 @@ public:
     return buffer;
   }
 
+  /** Arms a parameter and moves a controller across a few steps. */
+  static void learnController(MidiLearn &learn, const char *id,
+                              int controller) {
+    learn.startLearning(id);
+    learn.process(cc(controller, 0));
+    learn.process(cc(controller, 40));
+  }
+
   void runTest() override {
     beginTest("a learned controller drives the parameter");
     {
@@ -1219,7 +1359,9 @@ public:
 
       learn.startLearning("CUTOFF");
       expect(learn.isLearning("CUTOFF"));
-      learn.process(cc(74, 10));
+      learn.process(cc(74, 10)); // the first value only sets the start
+      expect(learn.isLearning("CUTOFF"));
+      learn.process(cc(74, 60));
       expect(!learn.isLearningAny());
       expectEquals(learn.getControllerFor("CUTOFF"), 74);
 
@@ -1237,8 +1379,30 @@ public:
       MidiLearn learn(processor);
       learn.startLearning("CUTOFF");
       learn.process(cc(1, 127));
+      learn.process(cc(1, 0));
+      expectEquals(learn.getControllerFor("CUTOFF"), 1);
       expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), 2000.0f,
                                 0.5f);
+    }
+
+    beginTest("a controller that sends one value or jitters is not learned");
+    {
+      TestProcessor processor;
+      MidiLearn learn(processor);
+      learn.startLearning("MIX");
+
+      // a host sending its channel volume, and a fader that wobbles
+      learn.process(cc(7, 100));
+      learn.process(cc(7, 100));
+      learn.process(cc(7, 102));
+      learn.process(cc(7, 99));
+      expect(learn.isLearning("MIX"));
+
+      // the knob that is actually turned wins
+      learn.process(cc(74, 10));
+      learn.process(cc(74, 30));
+      expect(!learn.isLearningAny());
+      expectEquals(learn.getControllerFor("MIX"), 74);
     }
 
     beginTest("one controller per parameter and one parameter per controller");
@@ -1246,14 +1410,11 @@ public:
       TestProcessor processor;
       MidiLearn learn(processor);
 
-      learn.startLearning("CUTOFF");
-      learn.process(cc(10, 0));
-      learn.startLearning("CUTOFF");
-      learn.process(cc(11, 0));
+      learnController(learn, "CUTOFF", 10);
+      learnController(learn, "CUTOFF", 11);
       expectEquals(learn.getControllerFor("CUTOFF"), 11);
 
-      learn.startLearning("RESONANCE");
-      learn.process(cc(11, 0));
+      learnController(learn, "RESONANCE", 11);
       expectEquals(learn.getControllerFor("RESONANCE"), 11);
       expectEquals(learn.getControllerFor("CUTOFF"), -1);
     }
@@ -1272,8 +1433,7 @@ public:
     {
       TestProcessor processor;
       MidiLearn learn(processor);
-      learn.startLearning("WAVE_A");
-      learn.process(cc(20, 0));
+      learnController(learn, "WAVE_A", 20);
       learn.process(cc(20, 127));
       expectEquals(plainValue(processor.apvts, "WAVE_A"),
                    (float)(DustyOscillator::numWaveforms - 1));
@@ -1285,8 +1445,7 @@ public:
     {
       TestProcessor processor;
       MidiLearn learn(processor);
-      learn.startLearning("MIX");
-      learn.process(cc(5, 0));
+      learnController(learn, "MIX", 5);
       learn.clear("MIX");
       expectEquals(learn.getControllerFor("MIX"), -1);
 
@@ -1296,14 +1455,29 @@ public:
       expectEquals(learn.getControllerFor("MIX"), -1);
     }
 
+    beginTest("the last controller message is reported, mapped or not");
+    {
+      TestProcessor processor;
+      MidiLearn learn(processor);
+      expectEquals(learn.getActivity().count, 0);
+
+      learn.process(cc(74, 90)); // nothing is mapped to it
+      auto activity = learn.getActivity();
+      expectEquals(activity.count, 1);
+      expectEquals(activity.controller, 74);
+      expectEquals(activity.value, 90);
+
+      learn.process(cc(125, 3)); // channel-mode messages are reported too
+      expectEquals(learn.getActivity().count, 2);
+      expectEquals(learn.getActivity().controller, 125);
+    }
+
     beginTest("mappings survive a save and restore");
     {
       TestProcessor processor;
       MidiLearn learn(processor);
-      learn.startLearning("CUTOFF_B");
-      learn.process(cc(21, 0));
-      learn.startLearning("TIDE");
-      learn.process(cc(22, 0));
+      learnController(learn, "CUTOFF_B", 21);
+      learnController(learn, "TIDE", 22);
 
       const auto saved = learn.toValueTree();
 

@@ -18,8 +18,12 @@ public:
       selected one. Other selectors show their labels as text. */
   enum class Style { waveGlyphs, labels };
 
+  /** Options sit side by side, or stacked top to bottom. */
+  enum class Layout { horizontal, vertical };
+
   WaveSelector(juce::RangedAudioParameter &parameter,
-               juce::StringArray labelsToUse, Style styleToUse = Style::labels);
+               juce::StringArray labelsToUse, Style styleToUse = Style::labels,
+               Layout layoutToUse = Layout::horizontal);
   ~WaveSelector() override = default;
 
   void paint(juce::Graphics &) override;
@@ -40,6 +44,7 @@ private:
 
   juce::StringArray labels;
   Style style;
+  Layout layout;
   juce::ParameterAttachment attachment;
   int selected = 0;
   int hovered = -1;

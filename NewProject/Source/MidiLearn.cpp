@@ -8,6 +8,8 @@
 
 #include "MidiLearn.h"
 
+#include <cmath>
+
 const juce::Identifier MidiLearn::treeType{"MIDI_MAP"};
 
 MidiLearn::MidiLearn(juce::AudioProcessor &processor) {
@@ -17,6 +19,9 @@ MidiLearn::MidiLearn(juce::AudioProcessor &processor) {
 
   for (auto &entry : controllerToParameter)
     entry.store(-1);
+
+  for (auto &baseline : learnBaseline)
+    baseline.store(-1);
 }
 
 int MidiLearn::indexOf(const juce::String &parameterId) const {
@@ -29,6 +34,9 @@ int MidiLearn::indexOf(const juce::String &parameterId) const {
 
 //==============================================================================
 void MidiLearn::startLearning(const juce::String &parameterId) {
+  for (auto &baseline : learnBaseline)
+    baseline.store(-1);
+
   learning.store(indexOf(parameterId));
   ++version;
 }
@@ -114,12 +122,30 @@ void MidiLearn::process(const juce::MidiBuffer &midi) {
 
     const int controller = message.getControllerNumber();
 
+    lastController.store(controller);
+    lastValue.store(message.getControllerValue());
+    ++activityCount;
+
     if (controller < 0 || controller >= numControllers)
       continue;
 
     const int learningIndex = learning.load();
 
     if (learningIndex >= 0) {
+      // only a controller that moves is learned: remember where each one
+      // starts, and wait until one has travelled a few steps
+      const int value = message.getControllerValue();
+      auto &baseline = learnBaseline[(size_t)controller];
+      const int start = baseline.load();
+
+      if (start < 0) {
+        baseline.store(value);
+        continue;
+      }
+
+      if (std::abs(value - start) < minLearnMovement)
+        continue;
+
       // one controller per parameter, one parameter per controller
       for (auto &entry : controllerToParameter) {
         int expected = learningIndex;

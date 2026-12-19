@@ -11,6 +11,7 @@
 #pragma once
 
 #include "DustyLookAndFeel.h"
+#include "Hints.h"
 #include "PluginProcessor.h"
 #include "WaveSelector.h"
 #include <JuceHeader.h>
@@ -81,11 +82,12 @@ private:
   double detentWidth = 0.02;
 };
 
-class DustySynthAudioProcessorEditor : public juce::AudioProcessorEditor,
-                                       private juce::Timer {
+/** The whole interface, drawn at one fixed size (designWidth x designHeight).
+    The editor below scales it to the window. */
+class DustyEditorView : public juce::Component, private juce::Timer {
 public:
-  explicit DustySynthAudioProcessorEditor(DustySynthAudioProcessor &);
-  ~DustySynthAudioProcessorEditor() override;
+  explicit DustyEditorView(DustySynthAudioProcessor &);
+  ~DustyEditorView() override;
 
   void paint(juce::Graphics &) override;
   void resized() override;
@@ -96,6 +98,9 @@ public:
 private:
   void timerCallback() override;
   void refreshPresetDisplay();
+  void setHint(const juce::String &parameterId);
+  void registerHint(const juce::Component &, const juce::String &parameterId);
+  juce::String hintIdForComponent(const juce::Component *) const;
   void paintPresetBar(juce::Graphics &);
 
   static constexpr int numLayers = 2;
@@ -108,8 +113,10 @@ private:
   static constexpr int tideIndex = numKnobs + 4;
   static constexpr int velocityAmpIndex = numKnobs + 5;
   static constexpr int velocityFilterIndex = numKnobs + 6;
-  static constexpr int numModKnobs = 11;
-  static constexpr int filterTypeWidth = 240;
+  // the mod knobs after glide's neighbours: the rate has one knob per
+  // parameter (division, feel, cycles, bars, hertz); only the two that belong
+  // to the chosen rate mode are shown, in the same two slots
+  static constexpr int numModKnobs = 15;
 
   void setActiveControl(int index);
   void setActiveWave(int layer);
@@ -118,6 +125,7 @@ private:
   void capturePresetBaseline();
   void updateEditedState();
   void updateModulationDisplay();
+  void updateRateMode();
   juce::String valueText(int index) const;
   juce::String controlLabel(int index) const;
 
@@ -135,6 +143,7 @@ private:
   void paintChannel(juce::Graphics &, int layer);
   void paintKnobText(juce::Graphics &, int index);
   void paintGlobalBar(juce::Graphics &);
+  void paintEnvelopeCurve(juce::Graphics &, int layer);
   void paintMix(juce::Graphics &);
   void paintModulation(juce::Graphics &);
   void paintFooter(juce::Graphics &);
@@ -168,6 +177,9 @@ private:
   std::array<juce::Rectangle<int>, numModKnobs> modNameRects;
   std::array<juce::Rectangle<int>, numModKnobs> modValueRects;
 
+  std::unique_ptr<WaveSelector> rateModeSelector;
+  juce::Rectangle<int> rateModeRect;
+
   juce::TextButton presetPrevButton, presetNextButton, presetSaveButton;
   std::unique_ptr<juce::TextEditor> nameEditor;
 
@@ -200,9 +212,10 @@ private:
   juce::Rectangle<int> mixARect;
   juce::Rectangle<int> mixBRect;
   juce::Rectangle<int> mixValueRect;
+  // captions for the voice, mix, motion and output columns
   std::array<juce::Rectangle<int>, 4> groupCaptionRects;
-  std::array<juce::Rectangle<int>, 4> groupRuleRects;
-  std::array<juce::Rectangle<int>, 3> groupArrowRects;
+  std::array<juce::Rectangle<int>, 6> columnRuleRects;
+  std::array<juce::Rectangle<int>, numLayers> envCurveRects;
 
   juce::Rectangle<int> presetCaptionRect;
   juce::Rectangle<int> presetPrevRect;
@@ -211,18 +224,45 @@ private:
 
   juce::Rectangle<int> footerRect;
 
+  // which control a hint belongs to, found by parameter ID, and the hint
+  // currently on show in the footer
+  std::vector<std::pair<const juce::Component *, juce::String>> hintTargets;
+  juce::String hintId;
+
   int activeControl = -1;
   int activeWave = -1;
   juce::int64 activeUntilMs = 0;
   bool userDragging = false;
   int editedTickCounter = 0;
   int lastMidiVersion = -1;
+  int lastMidiActivity = 0;
+  juce::int64 midiShownUntilMs = 0;
   int learnControl = -1; // control or wave layer awaiting a controller
   int learnWave = -1;
   juce::String learnLabel;
 
   std::vector<float> presetBaseline;
   bool edited = false;
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DustyEditorView)
+};
+
+/** The plug-in window. It holds the interface at its design size and scales
+    it, so a resized window enlarges the controls and the text with it. The
+    window keeps the proportions of the design, and remembers its size in the
+    project. */
+class DustySynthAudioProcessorEditor : public juce::AudioProcessorEditor {
+public:
+  explicit DustySynthAudioProcessorEditor(DustySynthAudioProcessor &);
+
+  void resized() override;
+
+  static constexpr int designWidth = 1120;
+  static constexpr int designHeight = 648;
+
+private:
+  DustySynthAudioProcessor &audioProcessor;
+  DustyEditorView view;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DustySynthAudioProcessorEditor)
 };

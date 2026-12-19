@@ -171,6 +171,17 @@ juce::Font LookAndFeel::mono(float height) {
       juce::Font::getDefaultMonospacedFontName(), height, juce::Font::plain));
 }
 
+float LookAndFeel::trackedWidth(const juce::String &text,
+                                const juce::Font &font, float tracking) {
+  float total = 0.0f;
+
+  for (int i = 0; i < text.length(); ++i)
+    total += juce::GlyphArrangement::getStringWidth(font,
+                                                    text.substring(i, i + 1));
+
+  return total + tracking * (float)juce::jmax(0, text.length() - 1);
+}
+
 void LookAndFeel::drawTracked(juce::Graphics &g, const juce::String &text,
                               const juce::Font &font, juce::Colour colour,
                               juce::Rectangle<int> area,
@@ -368,10 +379,20 @@ void LookAndFeel::drawLinearSlider(juce::Graphics &g, int x, int y, int width,
                                    float minSliderPos, float maxSliderPos,
                                    juce::Slider::SliderStyle style,
                                    juce::Slider &slider) {
+  if (style == juce::Slider::LinearVertical) {
+    drawVerticalSlider(g, x, y, width, height, sliderPos, slider);
+    return;
+  }
+
   if (style != juce::Slider::LinearHorizontal) {
     juce::LookAndFeel_V4::drawLinearSlider(g, x, y, width, height, sliderPos,
                                            minSliderPos, maxSliderPos, style,
                                            slider);
+    return;
+  }
+
+  if ((int)slider.getProperties().getWithDefault(segmentsProperty, 0) > 0) {
+    drawSegmentedSlider(g, x, y, width, height, slider);
     return;
   }
 
@@ -446,7 +467,155 @@ void LookAndFeel::drawLinearSlider(juce::Graphics &g, int x, int y, int width,
   g.fillRect(handle.getCentreX() - 3.0f, centreY - 1.0f, 6.0f, 2.0f);
 }
 
+void LookAndFeel::drawVerticalSlider(juce::Graphics &g, int x, int y,
+                                     int width, int height, float sliderPos,
+                                     juce::Slider &slider) {
+  const auto ink = colour(palette::ink);
+  const auto accent = colour(palette::accent);
+  const bool active =
+      (bool)slider.getProperties().getWithDefault(activeProperty, false);
+  const bool dimmed =
+      (bool)slider.getProperties().getWithDefault(dimmedProperty, false);
+  const bool fader =
+      (bool)slider.getProperties().getWithDefault(faderProperty, false);
+  const float dimAlpha = dimmed ? 0.65f : 1.0f;
+  const bool lit = active || slider.isMouseOverOrDragging();
+
+  const auto centreX = (float)x + (float)width * 0.5f;
+  const auto thumbRadius = (float)getSliderThumbRadius(slider);
+  const auto top = (float)y + thumbRadius;
+  const auto bottom = (float)y + (float)height - thumbRadius;
+  const auto span = bottom - top;
+
+  // the fader runs A (value 0) at the top to B at the bottom, so a value's
+  // proportion maps straight down the track
+  const double modMin = (double)slider.getProperties().getWithDefault(
+      modMinProperty, -1.0);
+  const double modMax = (double)slider.getProperties().getWithDefault(
+      modMaxProperty, -1.0);
+  const double modPosition = (double)slider.getProperties().getWithDefault(
+      modPositionProperty, -1.0);
+
+  if (fader && modMin >= 0.0 && modMax > modMin) {
+    const auto bandTop = top + (float)juce::jlimit(0.0, 1.0, modMin) * span;
+    const auto bandBottom = top + (float)juce::jlimit(0.0, 1.0, modMax) * span;
+
+    g.setColour(ink.withAlpha(0.13f));
+    g.fillRect(centreX - 8.0f, bandTop, 16.0f, bandBottom - bandTop);
+  }
+
+  // hairline track
+  g.setColour(ink.withAlpha(0.25f * dimAlpha));
+  g.drawLine(centreX, top, centreX, bottom, 1.0f);
+
+  // ticks with a stronger centre mark
+  const int tickCount = fader ? 4 : 2;
+
+  for (int i = 0; i <= tickCount; ++i) {
+    const auto tickY = top + span * (float)i / (float)tickCount;
+    const bool centreTick = (i * 2 == tickCount);
+    const auto halfLength = centreTick ? 5.0f : 3.0f;
+
+    g.setColour(ink.withAlpha((centreTick ? 0.45f : 0.22f) * dimAlpha));
+    g.drawLine(centreX - halfLength, tickY, centreX + halfLength, tickY, 1.0f);
+  }
+
+  if (fader) {
+    if (modPosition >= 0.0 && modMax > modMin) {
+      const auto ghostY = top + (float)juce::jlimit(0.0, 1.0, modPosition) * span;
+
+      g.setColour(accent);
+      g.fillRect(centreX - 7.0f, ghostY - 1.0f, 14.0f, 2.0f);
+    }
+
+    const juce::Rectangle<float> handle(centreX - 11.0f, sliderPos - 5.0f,
+                                        22.0f, 10.0f);
+    g.setColour(ink);
+    g.fillRect(handle);
+    g.setColour(lit ? accent : colour(palette::body));
+    g.fillRect(handle.getCentreX() - 1.0f, handle.getCentreY() - 3.0f, 2.0f,
+               6.0f);
+    return;
+  }
+
+  if ((bool)slider.getProperties().getWithDefault(barProperty, false)) {
+    // a wide bar that fills from the bottom: the amount reads at a glance
+    const juce::Rectangle<float> bar(centreX - 8.0f, top, 16.0f, span);
+
+    g.setColour(ink.withAlpha(0.10f * dimAlpha));
+    g.fillRect(bar);
+
+    g.setColour(lit ? accent : ink.withAlpha(0.80f * dimAlpha));
+    g.fillRect(bar.withTop(sliderPos));
+
+    g.setColour(ink.withAlpha(0.45f * dimAlpha));
+    g.drawRect(bar, 1.0f);
+
+    // the line at the bar's top edge is the handle
+    g.setColour(ink.withAlpha(dimAlpha));
+    g.fillRect(centreX - 11.0f, sliderPos - 1.0f, 22.0f, 2.0f);
+    return;
+  }
+
+  // envelope slider: a thin filled column from the bottom up to the handle
+  g.setColour(active ? accent : ink.withAlpha(0.38f * dimAlpha));
+  g.fillRect(centreX - 1.5f, sliderPos, 3.0f, bottom - sliderPos);
+
+  const juce::Rectangle<float> handle(centreX - 8.0f, sliderPos - 3.0f, 16.0f,
+                                      6.0f);
+  g.setColour(ink.withAlpha(dimAlpha));
+  g.fillRect(handle);
+  g.setColour(lit ? accent : colour(palette::body));
+  g.fillRect(handle.getCentreX() - 3.0f, handle.getCentreY() - 0.5f, 6.0f,
+             1.0f);
+}
+
+void LookAndFeel::drawSegmentedSlider(juce::Graphics &g, int x, int y,
+                                      int width, int height,
+                                      juce::Slider &slider) {
+  const auto ink = colour(palette::ink);
+  const auto accent = colour(palette::accent);
+  const bool active =
+      (bool)slider.getProperties().getWithDefault(activeProperty, false);
+  const bool dimmed =
+      (bool)slider.getProperties().getWithDefault(dimmedProperty, false);
+  const float dimAlpha = dimmed ? 0.65f : 1.0f;
+  const bool lit = active || slider.isMouseOverOrDragging();
+
+  const int segments =
+      (int)slider.getProperties().getWithDefault(segmentsProperty, 0);
+  const int filled = juce::roundToInt(slider.getValue() -
+                                      slider.getMinimum()) + 1;
+
+  const auto cellWidth = (float)width / (float)segments;
+  const auto cellHeight = juce::jmin((float)height, 14.0f);
+  const auto cellTop = (float)y + ((float)height - cellHeight) * 0.5f;
+
+  for (int i = 0; i < segments; ++i) {
+    const juce::Rectangle<float> cell((float)x + (float)i * cellWidth + 1.0f,
+                                      cellTop, cellWidth - 2.0f, cellHeight);
+
+    if (i < filled) {
+      g.setColour(active ? accent : ink.withAlpha(dimAlpha));
+      g.fillRect(cell);
+    } else {
+      g.setColour(ink.withAlpha((lit ? 0.55f : 0.35f) * dimAlpha));
+      g.drawRect(cell, 1.0f);
+    }
+  }
+}
+
 int LookAndFeel::getSliderThumbRadius(juce::Slider &slider) {
+  const int segments =
+      (int)slider.getProperties().getWithDefault(segmentsProperty, 0);
+
+  // the thumb sits at the cell centres, so the track is inset by half a cell
+  if (segments > 0 && slider.getSliderStyle() == juce::Slider::LinearHorizontal)
+    return slider.getWidth() / (2 * segments);
+
+  if (slider.getSliderStyle() == juce::Slider::LinearVertical)
+    return slider.getProperties().getWithDefault(faderProperty, false) ? 9 : 5;
+
   if (slider.getSliderStyle() == juce::Slider::LinearHorizontal)
     return 8;
 

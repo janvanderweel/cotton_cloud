@@ -98,7 +98,12 @@ private:
   std::array<LayerParameters, 2> layerParameters;
   std::atomic<float> *mixParameter = nullptr;
   std::atomic<float> *mixDepthParameter = nullptr;
-  std::atomic<float> *mixRateParameter = nullptr;
+  std::atomic<float> *rateModeParameter = nullptr;
+  std::atomic<float> *rateDivisionParameter = nullptr;
+  std::atomic<float> *rateFeelParameter = nullptr;
+  std::atomic<float> *rateCyclesParameter = nullptr;
+  std::atomic<float> *rateBarsParameter = nullptr;
+  std::atomic<float> *rateHzParameter = nullptr;
   std::atomic<float> *mixRandomParameter = nullptr;
   std::atomic<float> *mixShapeParameter = nullptr;
   std::atomic<float> *mixSpreadParameter = nullptr;
