@@ -6,6 +6,34 @@ not an all-purpose synthesis or effects suite.
 
 ![Cotton Cloud with the TWIN MOONS preset](ui-preview.png)
 
+## Getting started
+
+Cotton Cloud is built from a small set of ideas: two layers, a crossfade
+between them, and one LFO that moves things. Routing is fixed, so there are no
+menus or patch points to learn. You can start from any preset, or from INIT, and
+shape a sound in this order:
+
+1. **Choose a waveform for each layer.** Try a different one on A and B.
+2. **Set the filter and envelope.** CUTOFF and RESONANCE set the tone. ATTACK and
+   RELEASE set how the note starts and ends.
+3. **Blend with MIX.** At the extremes you hear one layer; in the middle you
+   hear both.
+4. **Add texture.** The overtone and noise controls add warmth and harmonics
+   above the oscillator. Start with just the amount.
+5. **Add movement.** Turn up the LFO depth so the mix drifts between the layers.
+   TIDE makes the filters and brightness move with it. PITCH sweeps layer B.
+
+Leave SHAPE, SPREAD, Random and the rate modes until you want finer control.
+The defaults already work.
+
+A few terms:
+
+- **TIDE** moves the two layers' filters and brightness in opposite directions
+  as the LFO runs, so one layer opens while the other closes.
+- **SPREAD** gives each note in a chord its own point in the LFO cycle, so the
+  notes move against each other.
+- **SHAPE** bends the LFO from spiky through a sine to square-like.
+
 ## Sound engine
 
 The synth combines two independently adjustable layers, A and B. Each layer has
@@ -46,6 +74,26 @@ hard sync sweep.
 Layer B can be hard-synced to layer A. Voice mode switches between polyphonic
 and monophonic playing, where overlapping notes play legato. Glide slides from
 the previous note, and Drive soft-clips the summed output.
+
+### Modulation at a glance
+
+Routing is fixed; there is no modulation matrix. This keeps the instrument
+compact and its behaviour easy to predict.
+
+- **One LFO, three destinations, each with its own depth.** MIX is the
+  crossfade centre and DEPTH its swing. TIDE sets how far the filter cutoffs and
+  overtone brightness move. PITCH sets how far layer B's pitch sweeps. All three
+  run at once from the same LFO, and any of them can be set to zero.
+- **Velocity, two destinations.** One control sets how much velocity affects
+  note level, another how much it affects filter brightness.
+- **Envelopes.** Each layer has one ADSR that shapes both its amplitude and its
+  filter, scaled by the filter envelope amount (positive or negative). This is
+  deliberate: a separate filter envelope would add a second set of controls per
+  layer. Because the two layers have their own envelopes, one can sweep slowly
+  while the other stays short.
+- **Not included:** envelope-to-pitch, a modulation matrix, and LFO retrigger.
+  The LFO is free-running and never restarts on a note, so textures keep
+  moving.
 
 ## Presets
 
