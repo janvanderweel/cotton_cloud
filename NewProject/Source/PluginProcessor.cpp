@@ -44,7 +44,12 @@ DustySynthAudioProcessor::DustySynthAudioProcessor()
 
   mixParameter = find("MIX");
   mixDepthParameter = find("MIX_DEPTH");
-  mixRateParameter = find("MIX_RATE");
+  rateModeParameter = find("RATE_MODE");
+  rateDivisionParameter = find("RATE_DIV");
+  rateFeelParameter = find("RATE_FEEL");
+  rateCyclesParameter = find("RATE_CYCLES");
+  rateBarsParameter = find("RATE_BARS");
+  rateHzParameter = find("RATE_HZ");
   mixRandomParameter = find("MIX_RANDOM");
   mixShapeParameter = find("MIX_SHAPE");
   mixSpreadParameter = find("MIX_SPREAD");
@@ -209,7 +214,13 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
 
   const auto mix = mixParameter->load();
   const auto mixDepth = mixDepthParameter->load();
-  const auto mixRate = juce::roundToInt(mixRateParameter->load());
+  dusty::RateSetting mixRate;
+  mixRate.mode = juce::roundToInt(rateModeParameter->load());
+  mixRate.division = juce::roundToInt(rateDivisionParameter->load());
+  mixRate.feel = juce::roundToInt(rateFeelParameter->load());
+  mixRate.cycles = juce::roundToInt(rateCyclesParameter->load());
+  mixRate.bars = juce::roundToInt(rateBarsParameter->load());
+  mixRate.hz = (double)rateHzParameter->load();
   const auto mixRandom = mixRandomParameter->load();
   const auto mixShape = mixShapeParameter->load();
   const auto velocityAmp = velocityAmpParameter->load();
@@ -328,6 +339,30 @@ void DustySynthAudioProcessor::getStateInformation(
   copyXmlToBinary(*xml, destData);
 }
 
+/** Projects saved before the LFO rate was split hold one MIX_RATE index. */
+static void migrateLegacyRate(juce::ValueTree &tree) {
+  auto legacy = tree.getChildWithProperty("id", "MIX_RATE");
+
+  if (!legacy.isValid())
+    return;
+
+  const bool hasNewRate = tree.getChildWithProperty("id", "RATE_MODE").isValid();
+  const int index = juce::roundToInt((double)legacy.getProperty("value"));
+
+  tree.removeChild(legacy, nullptr);
+
+  if (hasNewRate)
+    return;
+
+  for (const auto &[id, value] :
+       dusty::rateParameterValues(dusty::rateFromLegacyIndex(index))) {
+    juce::ValueTree param("PARAM");
+    param.setProperty("id", id, nullptr);
+    param.setProperty("value", value, nullptr);
+    tree.appendChild(param, nullptr);
+  }
+}
+
 void DustySynthAudioProcessor::setStateInformation(const void *data,
                                                    int sizeInBytes) {
   std::unique_ptr<juce::XmlElement> xmlState(
@@ -341,6 +376,8 @@ void DustySynthAudioProcessor::setStateInformation(const void *data,
       const auto mappings = tree.getChildWithName(MidiLearn::treeType);
       midiLearn.restore(mappings);
       tree.removeChild(mappings, nullptr);
+
+      migrateLegacyRate(tree);
 
       apvts.replaceState(tree);
       presetManager.restoreFromStateName(

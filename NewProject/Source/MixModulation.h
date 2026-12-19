@@ -5,7 +5,8 @@
 
     A tempo-synced phase drives the A/B crossfade and a bipolar signal for
     complementary per-layer timbre movement. MIX is the crossfade centre;
-    DEPTH is its swing; RATE chooses a division, polyrhythm or free speed;
+    DEPTH is its swing; the rate is a RateSetting (a beat division with a
+    feel, a cycles-per-bars ratio, or a free speed in Hz);
     SHAPE bends the wave between spiky and square; RANDOM slowly drifts the
     shared depth and rate.
 
@@ -16,87 +17,195 @@
 
 #include <JuceHeader.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace dusty {
 
-/** One choice of LFO rate. A tempo-synced entry gives beatsPerCycle (in quarter
-    notes); a free entry gives hz instead and ignores the host tempo. */
-struct MixRate {
-  const char *label;
+/** How the LFO speed is described. */
+enum RateMode : int { rateBeat = 0, rateRatio, rateTime, numRateModes };
+
+inline juce::StringArray rateModeLabels() { return {"BEAT", "RATIO", "TIME"}; }
+
+/** BEAT mode: one cycle lasts a division, bent by a feel. */
+inline juce::StringArray rateDivisionLabels() {
+  return {"8 BAR", "4 BAR", "2 BAR", "1 BAR", "1/2",
+          "1/4",   "1/8",   "1/16",  "1/32"};
+}
+
+/** Length of each division in quarter notes, in label order. */
+inline constexpr double rateDivisionBeats[9] = {32.0, 16.0, 8.0, 4.0, 2.0,
+                                                1.0,  0.5,  0.25, 0.125};
+
+inline juce::StringArray rateFeelLabels() {
+  return {"NORMAL", "DOTTED", "TRIPLET"};
+}
+
+/** What a feel does to the length of a cycle: a dotted note is half again as
+    long, a triplet two thirds. */
+inline constexpr double rateFeelFactor[3] = {1.0, 1.5, 2.0 / 3.0};
+
+/** RATIO mode: this many cycles fit in this many bars. */
+inline constexpr int minRateCycles = 1;
+inline constexpr int maxRateCycles = 16;
+
+inline juce::StringArray rateBarsLabels() {
+  return {"1/2", "1", "2", "4", "8"};
+}
+
+inline constexpr double rateBars[5] = {0.5, 1.0, 2.0, 4.0, 8.0};
+
+/** TIME mode: free running, independent of the host tempo. */
+inline constexpr float minRateHz = 0.05f;
+inline constexpr float maxRateHz = 30.0f;
+
+inline constexpr int defaultRateDivision = 4; // 1/2
+inline constexpr int defaultRateCycles = 4;
+inline constexpr int defaultRateBars = 1; // one bar
+inline constexpr float defaultRateHz = 1.0f;
+
+/** Everything that sets the LFO speed. Only the fields of the active mode
+    are used. */
+struct RateSetting {
+  int mode = rateBeat;
+  int division = defaultRateDivision;
+  int feel = 0;
+  int cycles = defaultRateCycles;
+  int bars = defaultRateBars;
+  double hz = defaultRateHz;
+};
+
+/** Length of one cycle in quarter notes; zero in TIME mode, which has none. */
+inline double rateBeatsPerCycle(const RateSetting &rate) {
+  switch (rate.mode) {
+  case rateBeat:
+    return rateDivisionBeats[juce::jlimit(0, 8, rate.division)] *
+           rateFeelFactor[juce::jlimit(0, 2, rate.feel)];
+
+  case rateRatio:
+    return rateBars[juce::jlimit(0, 4, rate.bars)] * 4.0 /
+           (double)juce::jlimit(minRateCycles, maxRateCycles, rate.cycles);
+
+  default:
+    return 0.0;
+  }
+}
+
+/** Cycles per second at the given host tempo. */
+inline double mixRateHz(const RateSetting &rate, double bpm) {
+  const double beats = rateBeatsPerCycle(rate);
+  return beats > 0.0 ? bpm / 60.0 / beats : rate.hz;
+}
+
+/** The rate parameters an old preset or project described with a single
+    index, MIX_RATE, into this table. The table is frozen: it exists only to
+    carry that index over to the parameters above. */
+struct LegacyMixRate {
   double beatsPerCycle;
   double hz = 0.0;
 };
 
-/** The rate table. Presets store an index into it, so the first eight
-    entries must keep their places and every new entry is appended. */
-inline const std::vector<MixRate> &mixRates() {
-  static const std::vector<MixRate> rates{
-      // straight divisions and one triplet
-      {"4 BAR", 16.0},
-      {"2 BAR", 8.0},
-      {"1 BAR", 4.0},
-      {"1/2", 2.0},
-      {"1/4", 1.0},
-      {"1/8", 0.5},
-      {"1/16", 0.25},
-      {"1/8 T", 1.0 / 3.0},
-
-      // dotted: three quarters of the straight rate
-      {"1 BAR D", 6.0},
-      {"1/2 D", 3.0},
-      {"1/4 D", 1.5},
-      {"1/8 D", 0.75},
-      {"1/16 D", 0.375},
-
-      // more triplets: three cycles where two straight ones would fit
-      {"1 BAR T", 8.0 / 3.0},
-      {"1/2 T", 4.0 / 3.0},
-      {"1/4 T", 2.0 / 3.0},
-      {"1/16 T", 1.0 / 6.0},
-
-      // polyrhythms against the bar, read as "cycles : bars"; the odd
-      // counts never line up with the straight grid
-      {"3:4 BAR", 16.0 / 3.0},
-      {"5:4 BAR", 16.0 / 5.0},
-      {"7:4 BAR", 16.0 / 7.0},
-      {"5:2 BAR", 8.0 / 5.0},
-      {"7:2 BAR", 8.0 / 7.0},
-      {"5:1 BAR", 4.0 / 5.0},
-      {"7:1 BAR", 4.0 / 7.0},
-      {"9:1 BAR", 4.0 / 9.0},
-
-      // free running, independent of the host tempo
-      {"0.05 Hz", 0.0, 0.05},
-      {"0.1 Hz", 0.0, 0.1},
-      {"0.2 Hz", 0.0, 0.2},
-      {"0.5 Hz", 0.0, 0.5},
-      {"1 Hz", 0.0, 1.0},
-      {"2 Hz", 0.0, 2.0},
-      {"4 Hz", 0.0, 4.0},
-      {"8 Hz", 0.0, 8.0},
+inline const std::vector<LegacyMixRate> &legacyMixRates() {
+  static const std::vector<LegacyMixRate> rates{
+      {16.0},      {8.0},       {4.0},       {2.0},       {1.0},
+      {0.5},       {0.25},      {1.0 / 3.0}, // 1/8 T
+      {6.0},       {3.0},       {1.5},       {0.75},      {0.375}, // dotted
+      {8.0 / 3.0}, {4.0 / 3.0}, {2.0 / 3.0}, {1.0 / 6.0}, // triplets
+      {16.0 / 3.0}, {16.0 / 5.0}, {16.0 / 7.0}, {8.0 / 5.0}, {8.0 / 7.0},
+      {4.0 / 5.0}, {4.0 / 7.0}, {4.0 / 9.0}, // polyrhythms against the bar
+      {0.0, 0.05}, {0.0, 0.1},  {0.0, 0.2},  {0.0, 0.5},
+      {0.0, 1.0},  {0.0, 2.0},  {0.0, 4.0},  {0.0, 8.0}, // free Hz
   };
 
   return rates;
 }
 
-/** Cycles per second of a rate entry at the given host tempo. */
-inline double mixRateHz(const MixRate &rate, double bpm) {
-  return rate.hz > 0.0 ? rate.hz : bpm / 60.0 / rate.beatsPerCycle;
+/** The setting that sounds the same as an old MIX_RATE index. */
+inline RateSetting rateFromLegacyIndex(int index) {
+  const auto &table = legacyMixRates();
+  const auto &legacy = table[(size_t)juce::jlimit(0, (int)table.size() - 1,
+                                                  index)];
+  RateSetting rate;
+
+  if (legacy.hz > 0.0) {
+    rate.mode = rateTime;
+    rate.hz = legacy.hz;
+    return rate;
+  }
+
+  auto matches = [&](const RateSetting &candidate) {
+    return std::abs(rateBeatsPerCycle(candidate) - legacy.beatsPerCycle) <
+           1.0e-9;
+  };
+
+  // the beat divisions come first, so a speed that is both, such as three
+  // cycles in four bars (a triplet of two bars), reads as a beat
+  for (int division = 0; division < 9; ++division)
+    for (int feel = 0; feel < 3; ++feel) {
+      RateSetting candidate;
+      candidate.mode = rateBeat;
+      candidate.division = division;
+      candidate.feel = feel;
+
+      if (matches(candidate))
+        return candidate;
+    }
+
+  for (int cycles = minRateCycles; cycles <= maxRateCycles; ++cycles)
+    for (int bars = 0; bars < 5; ++bars) {
+      RateSetting candidate;
+      candidate.mode = rateRatio;
+      candidate.cycles = cycles;
+      candidate.bars = bars;
+
+      if (matches(candidate))
+        return candidate;
+    }
+
+  jassertfalse;
+  return {};
 }
 
-inline juce::StringArray mixRateLabels() {
-  juce::StringArray labels;
-
-  for (const auto &rate : mixRates())
-    labels.add(rate.label);
-
-  return labels;
+/** The parameter values (by ID) that make up a rate setting. */
+inline std::vector<std::pair<juce::String, float>>
+rateParameterValues(const RateSetting &rate) {
+  return {{"RATE_MODE", (float)rate.mode},
+          {"RATE_DIV", (float)rate.division},
+          {"RATE_FEEL", (float)rate.feel},
+          {"RATE_CYCLES", (float)rate.cycles},
+          {"RATE_BARS", (float)rate.bars},
+          {"RATE_HZ", (float)rate.hz}};
 }
 
-inline constexpr int defaultMixRateIndex = 3; // 1/2
+/** Replaces an old MIX_RATE entry in a list of (ID, plain value) pairs with
+    the rate parameters that sound the same. A list that already has
+    RATE_MODE is newer than the index, so the index is only dropped. */
+inline void
+migrateLegacyRate(std::vector<std::pair<juce::String, float>> &values) {
+  bool hasNewRate = false;
+  int legacyIndex = -1;
+
+  for (const auto &[id, value] : values) {
+    hasNewRate = hasNewRate || id == "RATE_MODE";
+
+    if (id == "MIX_RATE")
+      legacyIndex = juce::roundToInt(value);
+  }
+
+  values.erase(std::remove_if(values.begin(), values.end(),
+                              [](const auto &entry) {
+                                return entry.first == "MIX_RATE";
+                              }),
+               values.end());
+
+  if (legacyIndex >= 0 && !hasNewRate)
+    for (auto &entry : rateParameterValues(rateFromLegacyIndex(legacyIndex)))
+      values.push_back(std::move(entry));
+}
+
 
 // How far RANDOM can push the depth and rate at its maximum setting.
 inline constexpr float randomDepthSwing = 0.4f;
@@ -171,8 +280,8 @@ public:
     liveMix = 0.5f;
   }
 
-  Frame advance(float centre, float depth, int rateIndex, float randomAmount,
-                float shape, double bpm, int numSamples) {
+  Frame advance(float centre, float depth, const RateSetting &rate,
+                float randomAmount, float shape, double bpm, int numSamples) {
     const float safeCentre = juce::jlimit(0.0f, 1.0f, centre);
     const float safeDepth = juce::jlimit(0.0f, 1.0f, depth);
     const float safeRandom = juce::jlimit(0.0f, 1.0f, randomAmount);
@@ -184,12 +293,9 @@ public:
 
     updateRandomDrift(safeRandom, dt);
 
-    const auto &rates = mixRates();
-    const int safeRateIndex =
-        juce::jlimit(0, (int)rates.size() - 1, rateIndex);
     const double safeBpm = bpm > 1.0 ? bpm : 120.0;
 
-    double rateHz = mixRateHz(rates[(size_t)safeRateIndex], safeBpm);
+    double rateHz = mixRateHz(rate, safeBpm);
     rateHz *= (double)rateMultiplier;
     rateHz = juce::jlimit(0.01, 30.0, rateHz);
 

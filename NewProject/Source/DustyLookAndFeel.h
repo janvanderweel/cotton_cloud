@@ -38,6 +38,18 @@ inline constexpr const char *defaultProportionProperty =
 inline constexpr const char *dimmedProperty = "dustyDimmed";
 inline constexpr const char *activeProperty = "dustyActive";
 
+// A vertical slider draws as a long A/B fader when this is set, and as a
+// short envelope slider otherwise.
+inline constexpr const char *faderProperty = "dustyFader";
+
+// A vertical slider drawn as a wide filled bar, for an amount that sits
+// beside a fader (the LFO depth).
+inline constexpr const char *barProperty = "dustyBar";
+
+// A horizontal slider with this many segments draws as a segmented bar, one
+// cell per value (the overtone count).
+inline constexpr const char *segmentsProperty = "dustySegments";
+
 // Proportions (0..1) used to show a modulation range and its live position on
 // the MIX slider.
 inline constexpr const char *modMinProperty = "dustyModMin";
@@ -94,6 +106,10 @@ public:
   static juce::Font sans(float height, bool bold = false);
   static juce::Font mono(float height);
 
+  /** The width drawTracked() needs for the text. */
+  static float trackedWidth(const juce::String &text, const juce::Font &,
+                            float tracking);
+
   /** Draws uppercase-style text with manual tracking (letter spacing),
       which JUCE's drawText does not offer. */
   static void drawTracked(juce::Graphics &, const juce::String &text,
@@ -102,6 +118,11 @@ public:
                           float tracking);
 
 private:
+  void drawVerticalSlider(juce::Graphics &, int x, int y, int width,
+                          int height, float sliderPos, juce::Slider &);
+  void drawSegmentedSlider(juce::Graphics &, int x, int y, int width,
+                           int height, juce::Slider &);
+
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LookAndFeel)
 };
 

@@ -25,7 +25,11 @@ public:
   explicit MidiLearn(juce::AudioProcessor &processor);
 
   //== message thread ==========================================================
-  /** The next controller that moves is assigned to this parameter. */
+  /** The next controller that clearly moves is assigned to this parameter.
+      A controller that only sends one value, or jitters by a step or two, is
+      not learned: hosts and keyboards often send volume, pan or reset
+      messages on their own, and those must not take the place of the knob
+      you turn. */
   void startLearning(const juce::String &parameterId);
   void cancelLearning();
   bool isLearning(const juce::String &parameterId) const;
@@ -40,6 +44,19 @@ public:
   /** Increases whenever the mappings or the learning state change, so the
       editor knows when to repaint. */
   int getVersion() const { return version.load(); }
+
+  /** The most recent controller message that reached the plug-in, mapped or
+      not. The editor shows it, so it is easy to see whether the host delivers
+      a controller at all. The counter changes with every message. */
+  struct Activity {
+    int count = 0;
+    int controller = -1;
+    int value = 0;
+  };
+
+  Activity getActivity() const {
+    return {activityCount.load(), lastController.load(), lastValue.load()};
+  }
 
   juce::ValueTree toValueTree() const;
   void restore(const juce::ValueTree &tree);
@@ -57,8 +74,14 @@ private:
 
   std::vector<juce::RangedAudioParameter *> parameters;
   std::array<std::atomic<int>, numControllers> controllerToParameter;
+  // While learning: the first value seen from each controller, or -1
+  static constexpr int minLearnMovement = 6;
+  std::array<std::atomic<int>, numControllers> learnBaseline;
   std::atomic<int> learning{-1};
   std::atomic<int> version{0};
+  std::atomic<int> activityCount{0};
+  std::atomic<int> lastController{-1};
+  std::atomic<int> lastValue{0};
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MidiLearn)
 };

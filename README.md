@@ -26,11 +26,12 @@ so they can provide complementary parts of a sound.
 Cotton Cloud responds to MIDI notes and velocity. Separate velocity controls
 adjust how strongly velocity affects note level and filter brightness.
 
-The A/B mix can be animated by a shared LFO. Set its depth and choose a rate
-with the RATE knob: straight divisions from four bars to a sixteenth note,
-dotted and triplet values, polyrhythms such as 5:4 BAR (five cycles over four
-bars) that drift against the grid, or free rates in Hz that ignore the host
-tempo. SHAPE bends the wave from spiky (negative) through a sine (zero) to
+The A/B mix can be animated by a shared LFO. Set its depth and choose how its
+speed is described with the BEAT / RATIO / TIME switch: BEAT picks a division
+from eight bars to a thirty-second note (DIV) and a feel (FEEL: normal, dotted
+or triplet); RATIO fits any number of cycles (CYCLES, 1 to 16) into a number of
+bars (BARS, 1/2 to 8), for polyrhythms such as 5 cycles over 4 bars that drift
+against the grid; TIME is a free rate in Hz that ignores the host tempo. SHAPE bends the wave from spiky (negative) through a sine (zero) to
 square-like (positive). A Random control lets the modulation depth and rate
 drift for less repetitive movement. SPREAD gives each voice its own point in
 the LFO cycle, so the notes of a chord move against each other; at zero all
@@ -48,13 +49,14 @@ the previous note, and Drive soft-clips the summed output.
 
 ## Presets
 
-The factory bank includes 70 presets in twelve groups: drones, pads, motion,
-textures, bass, keys and leads, plus five groups built around the filter types
-(high pass, band pass, notch, soft low-pass and split, where the two layers use
-different filters). The motion group is built around the two
-layers: tempo-synced crossfades that pan between channels, hard-sync sweeps
-driven by the Tide pitch control, and wobbling or gated timbres that follow the
-host tempo. Many presets place the layers left and right, so the crossfade also
+The factory bank includes 89 presets (INIT plus 88 in eleven groups), named by feeling and
+use: Sunrise (bright, hopeful), Dreamy (soft pads), Tender (intimate keys and
+plucks), Voices (choirs and vowels), Drift (slow ambience), Ghosts (eerie and
+lo-fi), Nightfall (dark and heavy), Heartbeat (rhythmic motion), Groove (punchy
+chords), Ground (basses) and Spotlight (leads). The Heartbeat group is built
+around the two layers: tempo-synced crossfades that pan between channels,
+hard-sync sweeps driven by the Tide pitch control, and wobbling or gated
+timbres that follow the host tempo. Many presets place the layers left and right, so the crossfade also
 moves the sound across the stereo field. Save and recall your own presets
 from the synth; user presets are stored in the user's application support
 folder.

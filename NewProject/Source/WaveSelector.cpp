@@ -95,8 +95,9 @@ void drawWaveGlyph(juce::Graphics &g, int waveform,
 } // namespace
 
 WaveSelector::WaveSelector(juce::RangedAudioParameter &parameter,
-                           juce::StringArray labelsToUse, Style styleToUse)
-    : labels(std::move(labelsToUse)), style(styleToUse),
+                           juce::StringArray labelsToUse, Style styleToUse,
+                           Layout layoutToUse)
+    : labels(std::move(labelsToUse)), style(styleToUse), layout(layoutToUse),
       attachment(parameter, [this](float newValue) {
         const int newIndex =
             juce::jlimit(0, labels.size() - 1, juce::roundToInt(newValue));
@@ -128,14 +129,19 @@ void WaveSelector::paint(juce::Graphics &g) {
   if (numOptions == 0)
     return;
 
-  const auto segmentWidth = (float)getWidth() / (float)numOptions;
-  const auto height = (float)getHeight();
+  const bool vertical = layout == Layout::vertical;
+  const auto segmentWidth =
+      vertical ? (float)getWidth() : (float)getWidth() / (float)numOptions;
+  const auto segmentHeight =
+      vertical ? (float)getHeight() / (float)numOptions : (float)getHeight();
   const auto font = dusty::LookAndFeel::sans(8.0f, true);
-  constexpr float tracking = 1.4f;
+  const float tracking = segmentWidth < 40.0f ? 0.5f : 1.4f;
 
   for (int i = 0; i < numOptions; ++i) {
-    const juce::Rectangle<float> segment((float)i * segmentWidth, 0.0f,
-                                         segmentWidth, height);
+    const juce::Rectangle<float> segment(
+        vertical ? 0.0f : (float)i * segmentWidth,
+        vertical ? (float)i * segmentHeight : 0.0f, segmentWidth,
+        segmentHeight);
 
     if (i == selected) {
       g.setColour(ink);
@@ -147,7 +153,11 @@ void WaveSelector::paint(juce::Graphics &g) {
 
     if (i > 0) {
       g.setColour(ink.withAlpha(0.22f));
-      g.fillRect(segment.getX(), 0.0f, 1.0f, height);
+
+      if (vertical)
+        g.fillRect(0.0f, segment.getY(), segmentWidth, 1.0f);
+      else
+        g.fillRect(segment.getX(), 0.0f, 1.0f, segmentHeight);
     }
 
     const auto textColour = i == selected ? body : ink.withAlpha(0.72f);
@@ -204,6 +214,12 @@ void WaveSelector::mouseExit(const juce::MouseEvent &) {
 int WaveSelector::indexAt(juce::Point<int> position) const {
   if (!getLocalBounds().contains(position) || labels.isEmpty())
     return -1;
+
+  if (layout == Layout::vertical) {
+    const auto segmentHeight = (float)getHeight() / (float)labels.size();
+    return juce::jlimit(0, labels.size() - 1,
+                        (int)((float)position.y / segmentHeight));
+  }
 
   const auto segmentWidth = (float)getWidth() / (float)labels.size();
   const int index = (int)((float)position.x / segmentWidth);
