@@ -503,6 +503,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
       {"PAN_B", 0.5f}, {"MIX", 0.5f}, {"VEL_AMP", 0.3f},
       {"VEL_FILTER", 0.3f}, {"TAPE_LOOP", 4.0f}, {"TAPE_AGE", 0.35f},
       {"TAPE_WOBBLE", 0.4f}, {"TAPE_MIX", 0.35f},
+       {"FERMENT", 0.35f}, {"FERMENT_TIME", 12.0f},
      }},
     {"STEADY", "LOOP BLOOM",
      {
@@ -752,6 +753,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"VEL_FILTER", 0.2f},
        {"MIX_SPREAD", 0.60f}, {"MIX_SHAPE", -0.20f},
        {"TAPE_LOOP", 3.0f}, {"TAPE_AGE", 0.45f}, {"TAPE_WOBBLE", 0.60f}, {"TAPE_MIX", 0.45f},
+       {"FERMENT", 0.50f}, {"FERMENT_TIME", 10.0f},
      }},
     {"GHOSTS", "GHOST BELLS",
      {
@@ -806,6 +808,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
        {"MIX_RANDOM", 0.2f}, {"TIDE", 0.6f}, {"MIX_SPREAD", 0.4f},
        {"VEL_AMP", 0.5f}, {"VEL_FILTER", 0.5f},
        {"TAPE_LOOP", 3.0f}, {"TAPE_AGE", 0.50f}, {"TAPE_WOBBLE", 0.50f}, {"TAPE_MIX", 0.40f},
+       {"FERMENT", 0.45f}, {"FERMENT_TIME", 4.0f},
      }},
     {"GHOSTS", "PHASE CLOUD",
      {
@@ -848,6 +851,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
       {"TIDE", 0.3f}, {"TIDE_PITCH", 0.25f}, {"VEL_AMP", 0.7f},
       {"VEL_FILTER", 0.5f},
        {"TAPE_LOOP", 4.0f}, {"TAPE_AGE", 0.40f}, {"TAPE_WOBBLE", 0.60f}, {"TAPE_MIX", 0.40f},
+       {"FERMENT", 0.60f}, {"FERMENT_TIME", 6.0f},
      }},
     {"NIGHTFALL", "SUBTERRANEAN",
      {

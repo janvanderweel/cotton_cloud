@@ -102,6 +102,13 @@ inline juce::String hintFor(juce::String id) {
       {"TIDE_PITCH", "Lets the movement bend layer B's pitch up or down. "
                      "Great together with Osc Sync."},
 
+      // ferment
+      {"FERMENT", "Lets every note fall apart as it sounds: it starts clean, "
+                  "then darkens, crumbles and wavers. At zero notes stay "
+                  "fresh."},
+      {"FERMENT_TIME", "How long a note takes to ferment, from one second "
+                       "to half a minute. Each new note starts fresh."},
+
       // tape memory
       {"TAPE_LOOP", "How long the tape loop is, in note lengths of the song "
                     "tempo. What you play comes back one loop later."},
@@ -150,7 +157,8 @@ enum FlowStage : int {
   flowPan = 16,
   flowMix = 32,
   flowDrive = 64,
-  flowTape = 128
+  flowTape = 128,
+  flowFerment = 256
 };
 
 /** The stages a control acts on, so the footer can light them up while the
@@ -187,6 +195,9 @@ inline int flowStagesFor(juce::String id) {
 
   if (id == "DRIVE")
     return flowDrive;
+
+  if (id.startsWith("FERMENT"))
+    return flowFerment;
 
   if (id.startsWith("TAPE_"))
     return flowTape;

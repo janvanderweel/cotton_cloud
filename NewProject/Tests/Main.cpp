@@ -419,6 +419,119 @@ public:
   }
 
   void runTest() override {
+    // a held saw at 440 Hz, rendered with the given ferment
+    auto fermented = [](float amount, float seconds, int numSamples,
+                        int waveform = DustyOscillator::saw) {
+      Rig rig;
+      LayerSettings saw;
+      saw.waveform = waveform;
+      saw.attack = 0.01f;
+      saw.cutoff = 20000.0f;
+      saw.resonance = 0.0f;
+      rig.voice->updateLayer(0, saw);
+      rig.voice->updateLayer(1, saw);
+      rig.voice->setFerment(amount, seconds);
+      rig.queue(juce::MidiMessage::noteOn(1, 69, 0.8f));
+      return rig.render(numSamples, 512);
+    };
+
+    // how bright a stretch is: the size of the sample-to-sample steps against
+    // the size of the signal. Losing highs and holding samples both lower it.
+    auto brightness = [](const juce::AudioBuffer<float> &buffer, int from,
+                         int to) {
+      double steps = 0.0, level = 0.0;
+
+      for (int i = from + 1; i < to; ++i) {
+        const double d = buffer.getSample(0, i) - buffer.getSample(0, i - 1);
+        steps += d * d;
+        level += (double)buffer.getSample(0, i) * buffer.getSample(0, i);
+      }
+
+      return (float)std::sqrt(steps / juce::jmax(1.0e-12, level));
+    };
+
+    const int length = (int)(3.0 * sampleRate);
+    const int window = (int)(0.05 * sampleRate);
+    const int early = (int)(0.02 * sampleRate);
+
+    beginTest("ferment at zero keeps a note as bright as it started");
+    {
+      const auto clean = fermented(0.0f, 1.0f, length);
+      const float start = brightness(clean, early, early + window);
+      const float end = brightness(clean, length - window, length);
+      expectWithinAbsoluteError(end / start, 1.0f, 0.05f);
+    }
+
+    beginTest("a note starts clean and ferments as it sounds");
+    {
+      const auto clean = fermented(0.0f, 1.0f, length);
+      const auto aged = fermented(1.0f, 1.0f, length);
+
+      const float cleanStart = brightness(clean, early, early + window);
+      const float agedStart = brightness(aged, early, early + window);
+      const float agedEnd = brightness(aged, length - window, length);
+      logMessage("ferment brightness " + juce::String(cleanStart) + " clean, " +
+                 juce::String(agedStart) + " -> " + juce::String(agedEnd));
+
+      expectWithinAbsoluteError(agedStart / cleanStart, 1.0f, 0.15f);
+      expect(agedEnd < 0.6f * agedStart,
+             "the end is duller: " + juce::String(agedEnd / agedStart));
+
+      bool finite = true;
+      float peak = 0.0f;
+
+      for (int i = 0; i < length; ++i) {
+        finite = finite && std::isfinite(aged.getSample(0, i));
+        peak = juce::jmax(peak, std::abs(aged.getSample(0, i)));
+      }
+
+      expect(finite);
+      expect(peak < 1.5f, "peak " + juce::String(peak));
+    }
+
+    beginTest("ferment adds no high tones: a sine stays a sine");
+    {
+      // the sharpness of a stretch: second differences against the level.
+      // For a sine it depends on the pitch only, and any added high tone or
+      // whine raises it.
+      auto sharpness = [](const juce::AudioBuffer<float> &buffer, int from,
+                          int to) {
+        double curve = 0.0, level = 0.0;
+
+        for (int i = from + 2; i < to; ++i) {
+          const double d = buffer.getSample(0, i) -
+                           2.0 * buffer.getSample(0, i - 1) +
+                           buffer.getSample(0, i - 2);
+          curve += d * d;
+          level += (double)buffer.getSample(0, i) * buffer.getSample(0, i);
+        }
+
+        return (float)std::sqrt(curve / juce::jmax(1.0e-12, level));
+      };
+
+      const auto clean = fermented(0.0f, 1.0f, length, DustyOscillator::sine);
+      const auto aged = fermented(1.0f, 1.0f, length, DustyOscillator::sine);
+      const float before = sharpness(clean, length - window, length);
+      const float after = sharpness(aged, length - window, length);
+      logMessage("sine sharpness " + juce::String(before) + " -> " + juce::String(after));
+      expect(after < 1.2f * before, "fermenting a sine added highs: " +
+                                        juce::String(after / before));
+    }
+
+    beginTest("a longer ferment time ferments more slowly");
+    {
+      const auto fast = fermented(1.0f, 1.0f, length);
+      const auto slow = fermented(1.0f, 20.0f, length);
+      const auto clean = fermented(0.0f, 1.0f, length);
+      const float reference = brightness(clean, length - window, length);
+      const float fastEnd = brightness(fast, length - window, length);
+      const float slowEnd = brightness(slow, length - window, length);
+
+      // the slow one has lost much less of its brightness by now
+      expect(reference - slowEnd < 0.5f * (reference - fastEnd),
+             juce::String(slowEnd) + " vs " + juce::String(fastEnd));
+    }
+
     beginTest("blocks larger than the prepared size render without damage");
     {
       Rig rig;
@@ -984,6 +1097,8 @@ public:
         voice->updateLayer(1, readLayer(apvts, "_B", "WAVE_B"));
         voice->setVelocitySensitivity(plainValue(apvts, "VEL_AMP"),
                                       plainValue(apvts, "VEL_FILTER"));
+        voice->setFerment(plainValue(apvts, "FERMENT"),
+                          plainValue(apvts, "FERMENT_TIME"));
         voice->setMixRamp(mix, mix);
         voice->setSyncEnabled(plainValue(apvts, "SYNC") > 0.5f);
       }

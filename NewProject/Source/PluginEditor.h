@@ -44,6 +44,8 @@ struct ModKnob {
     tapeAge,
     tapeWobble,
     tapeMix,
+    ferment,
+    fermentTime,
     count
   };
 };

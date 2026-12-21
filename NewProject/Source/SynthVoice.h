@@ -240,6 +240,14 @@ public:
       its place and a note start never jumps. */
   float getLfoOffset() const { return lfoOffset; }
 
+  /** How far each note ferments (0 = never) and how many seconds it takes
+      to get all the way there. A note starts clean; the longer it
+      sounds, the coarser and duller it gets. */
+  void setFerment(float amount, float seconds) {
+    fermentAmount = juce::jlimit(0.0f, 1.0f, amount);
+    fermentSeconds = juce::jmax(0.1f, seconds);
+  }
+
   void setMixRamp(float startMix, float endMix) {
     mixStart = juce::jlimit(0.0f, 1.0f, startMix);
     mixEnd = juce::jlimit(0.0f, 1.0f, endMix);
@@ -291,6 +299,10 @@ private:
   void applyFrequency(Layer &layer);
   void startGlide(double fromFrequency);
 
+  /** Lets the voice in synthBuffer fall apart as the note ages: it darkens,
+      its level crumbles into dips and dropouts, and its pitch wavers. */
+  void applyFerment(int numSamples, int numChannels);
+
   /** Renders up to maxBlockSize samples. Returns true while any layer's
       envelope is still running. */
   bool renderChunk(juce::AudioBuffer<float> &outputBuffer, int startSample,
@@ -325,6 +337,26 @@ private:
   float velocityAmplitudeSensitivity = 1.0f;
   float velocityFilterSensitivity = 0.25f;
   juce::Random random;
+
+  float fermentAmount = 0.0f;
+  float fermentSeconds = 8.0f;
+  double noteAgeSeconds = 0.0;
+  float fermentLevel = 0.0f;      // what was applied at the end of last chunk
+  std::array<float, 2> fermentLow{};
+  std::array<float, 2> fermentLow2{};
+
+  // the pitch waver: a short delay whose length wanders
+  std::array<std::vector<float>, 2> driftLines;
+  int driftWrite = 0;
+  float driftDepth = 0.0f; // samples, follows the level slowly
+  float drift = 0.0f;      // -1..1, smoothed
+  float driftTarget = 0.0f;
+  int driftSamplesLeft = 0;
+
+  // the crumbling: a level that is re-chosen grain by grain
+  float crumbleGain = 1.0f;
+  float crumbleTarget = 1.0f;
+  int grainSamplesLeft = 0;
 
   bool isPrepared = false;
 };

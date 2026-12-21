@@ -39,18 +39,20 @@ const char *const modParamIds[] = {
     "MIX_DEPTH", "RATE_DIV", "MIX_RANDOM", "TIDE",      "VEL_AMP",
     "VEL_FILTER", "GLIDE",   "DRIVE",      "TIDE_PITCH", "MIX_SHAPE",
     "MIX_SPREAD", "RATE_FEEL", "RATE_CYCLES", "RATE_BARS", "RATE_HZ",
-    "TAPE_LOOP", "TAPE_AGE", "TAPE_WOBBLE", "TAPE_MIX"};
+    "TAPE_LOOP", "TAPE_AGE", "TAPE_WOBBLE", "TAPE_MIX", "FERMENT",
+    "FERMENT_TIME"};
 
 const juce::String modNames[] = {
     "DEPTH", "DIV",   "RND",   "TIDE",   "VEL AMP", "VEL FILT", "GLIDE",
     "DRIVE", "PITCH", "SHAPE", "SPREAD", "FEEL",    "CYCLES",   "BARS",
-    "HZ",    "LOOP",  "AGE",   "WOBBLE", "MIX"};
+    "HZ",    "LOOP",  "AGE",   "WOBBLE", "MIX",     "FERMENT", "TIME"};
 
 const double modDefaults[] = {
     0.0, (double)dusty::defaultRateDivision, 0.0, 0.0, 1.0, 0.25, 0.0, 0.0,
     0.0, 0.0, 0.0, 0.0, (double)dusty::defaultRateCycles,
     (double)dusty::defaultRateBars, (double)dusty::defaultRateHz,
-    (double)dusty::defaultTapeLoop, 0.4, 0.25, 0.0};
+    (double)dusty::defaultTapeLoop, 0.4, 0.25, 0.0, 0.0,
+    (double)dusty::defaultFermentSeconds};
 
 static_assert(std::size(modParamIds) == ModKnob::count, "one ID per mod knob");
 static_assert(std::size(modNames) == ModKnob::count, "one name per mod knob");
@@ -98,6 +100,8 @@ juce::String formatMod(int i, double value) {
     return labelAt(dusty::tapeLoopLabels(), value);
   if (i == ModKnob::glide)
     return formatGlide(value);
+  if (i == ModKnob::fermentTime)
+    return juce::String(value, value < 10.0 ? 1 : 0) + " s";
   if (i == ModKnob::tidePitch)
     return (value > 0.05 ? "+" : "") + juce::String(value, 1) + " ST";
   if (i == ModKnob::shape)
@@ -905,8 +909,12 @@ void DustyEditorView::resized() {
     groupCaptionRects[4] = {x, panelTop + 4, tapeColumn.getWidth(), 12};
     groupCaptionRects[5] = {x, panelTop + 138, tapeColumn.getWidth(), 12};
 
-    // the drive comes first, as it does in the signal path
-    placeModCell(ModKnob::drive, x, panelTop + 30, tapeColumn.getWidth(), 56);
+    // ferment, then the drive, as in the signal path
+    const int third = tapeColumn.getWidth() / 3;
+    placeModCell(ModKnob::ferment, x, panelTop + 30, third, 44, 56);
+    placeModCell(ModKnob::fermentTime, x + third, panelTop + 30, third, 44, 56);
+    placeModCell(ModKnob::drive, x + 2 * third, panelTop + 30,
+                 tapeColumn.getWidth() - 2 * third, 44, 56);
 
     placeModCell(ModKnob::tapeLoop, x, panelTop + 162, cell, 56);
     placeModCell(ModKnob::tapeAge, x + cell, panelTop + 162, cell, 56);
@@ -1374,6 +1382,7 @@ void DustyEditorView::paintFooter(juce::Graphics &g) {
       {arrowText, 0}, {"FILTER", flowFilter}, {arrowText, 0},
       {"AMP", flowAmp},       {arrowText, 0}, {"PAN", flowPan},
       {"  +  ", 0},           {"A/B MIX", flowMix},   {arrowText, 0},
+      {"FERMENT", flowFerment}, {arrowText, 0},
       {"DRIVE", flowDrive},   {arrowText, 0}, {"TAPE", flowTape}};
 
   const auto flowFont = LAF::sans(7.5f);
@@ -1712,6 +1721,12 @@ juce::String DustyEditorView::controlLabel(int index) const {
 
   if (index == modDepthIndex + ModKnob::spread)
     return "MIX  " + dot() + "  SPREAD  " + dot() + "  VOICE PHASE";
+
+  if (index == modDepthIndex + ModKnob::ferment)
+    return "FERMENT  " + dot() + "  AMOUNT";
+
+  if (index == modDepthIndex + ModKnob::fermentTime)
+    return "FERMENT  " + dot() + "  TIME";
 
   if (index == modDepthIndex + ModKnob::tapeLoop)
     return "TAPE  " + dot() + "  LOOP LENGTH";

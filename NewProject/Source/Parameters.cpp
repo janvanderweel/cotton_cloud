@@ -168,6 +168,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   params.push_back(std::make_unique<juce::AudioParameterChoice>(
       "TAPE_FREEZE", "Tape Freeze", juce::StringArray{"OFF", "FREEZE"}, 0));
 
+  // Ferment: each note gets coarser and duller the longer it sounds.
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "FERMENT", "Ferment", 0.0f, 1.0f, 0.0f));
+
+  juce::NormalisableRange<float> fermentRange(minFermentSeconds,
+                                              maxFermentSeconds);
+  fermentRange.setSkewForCentre(8.0f);
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "FERMENT_TIME", "Ferment Time", fermentRange, defaultFermentSeconds));
+
   return {params.begin(), params.end()};
 }
 
