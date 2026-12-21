@@ -1116,12 +1116,12 @@ public:
       directory.getChildFile("OLD RATE.xml").deleteFile();
     }
 
-    beginTest("the factory bank has 89 grouped, uniquely named presets");
+    beginTest("the factory bank has 102 grouped, uniquely named presets");
     {
       TestProcessor processor;
       PresetManager presets(processor.apvts);
-      expectEquals(presets.getNumFactoryPresets(), 89);
-      expectEquals(presets.getNumPresets(), 89);
+      expectEquals(presets.getNumFactoryPresets(), 102);
+      expectEquals(presets.getNumPresets(), 102);
       expectEquals(presets.getCurrentName(), juce::String("INIT"));
       expectEquals(presets.getName(0), juce::String("INIT"));
 
@@ -1284,7 +1284,7 @@ public:
         groups.addIfNotAlreadyThere(presets.getGroup(i));
 
       expectEquals(groups.joinIntoString(","),
-                   juce::String("SUNRISE,DREAMY,TENDER,VOICES,DRIFT,GHOSTS,"
+                   juce::String("SUNRISE,DREAMY,TENDER,STEADY,VOICES,DRIFT,GHOSTS,"
                                 "NIGHTFALL,HEARTBEAT,GROOVE,GROUND,SPOTLIGHT"));
 
       // the sound designer's picks sit where their use says
@@ -1296,6 +1296,42 @@ public:
       expectEquals(groupOf("VELVET NEBULA"), juce::String("DREAMY"));
       expectEquals(groupOf("MINI LEAD"), juce::String("SPOTLIGHT"));
       expectEquals(groupOf("HEARTBEAT"), juce::String("HEARTBEAT"));
+    }
+
+    beginTest("the STEADY presets keep the mix still, and the tape is used with care");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+
+      int steady = 0, withTape = 0;
+
+      for (int i = 0; i < presets.getNumFactoryPresets(); ++i) {
+        presets.selectPreset(i);
+
+        if (presets.getGroup(i) == "STEADY") {
+          ++steady;
+          expectEquals(plainValue(processor.apvts, "MIX_DEPTH"), 0.0f);
+        }
+
+        if (plainValue(processor.apvts, "TAPE_MIX") > 0.0f)
+          ++withTape;
+      }
+
+      expect(steady >= 12, "STEADY has " + juce::String(steady));
+      expect(withTape >= 18, "only " + juce::String(withTape) + " presets use the tape");
+
+      // the tape is left off the tight, rhythmic sounds
+      for (const char *name : {"INIT", "HEARTBEAT", "FUNK BASS", "ACID LINE", "CLAV FUNK"}) {
+        presets.selectPreset(indexOfPreset(presets, name));
+        expectEquals(plainValue(processor.apvts, "TAPE_MIX"), 0.0f);
+      }
+
+      // the dub lead is the one lead with a tape echo, a quarter-note loop
+      presets.selectPreset(indexOfPreset(presets, "DUB LEAD"));
+      expectEquals(presets.getGroup(indexOfPreset(presets, "DUB LEAD")), juce::String("SPOTLIGHT"));
+      expectEquals(plainValue(processor.apvts, "VOICE_MODE"), 1.0f);
+      expectEquals(plainValue(processor.apvts, "TAPE_LOOP"), 1.0f);
+      expect(plainValue(processor.apvts, "TAPE_MIX") > 0.0f);
     }
 
     beginTest("loading a preset is counted, saving one is not");

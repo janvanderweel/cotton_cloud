@@ -119,14 +119,16 @@ compact and its behaviour easy to predict.
 
 ## Presets
 
-The factory bank includes 89 presets (INIT plus 88 in eleven groups), named by feeling and
+The factory bank includes 102 presets (INIT plus 101 in twelve groups), named by feeling and
 use: Sunrise (bright, hopeful), Dreamy (soft pads), Tender (intimate keys and
-plucks), Voices (choirs and vowels), Drift (slow ambience), Ghosts (eerie and
+plucks), Steady (the A/B mix stays still; the life comes from envelopes, filters and tape), Voices (choirs and vowels), Drift (slow ambience), Ghosts (eerie and
 lo-fi), Nightfall (dark and heavy), Heartbeat (rhythmic motion), Groove (punchy
 chords), Ground (basses) and Spotlight (leads). The Heartbeat group is built
 around the two layers: tempo-synced crossfades that pan between channels,
 hard-sync sweeps driven by the Tide pitch control, and wobbling or gated
-timbres that follow the host tempo. Many presets place the layers left and right, so the crossfade also
+timbres that follow the host tempo. About twenty presets use the tape memory,
+chosen for slow or sparse sounds; the basses and rhythmic presets leave it off,
+and the Dub Lead in Spotlight shows a quarter-note tape echo. Many presets place the layers left and right, so the crossfade also
 moves the sound across the stereo field. Save and recall your own presets
 from the synth; user presets are stored in the user's application support
 folder.
