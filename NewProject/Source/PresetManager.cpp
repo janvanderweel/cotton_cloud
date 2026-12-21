@@ -825,11 +825,11 @@ const std::vector<FactoryPreset> &factoryPresets() {
    {"GHOSTS", "LOST SIGNAL",
      {
       {"WAVE_A", 2.0f}, {"ATTACK", 0.8f}, {"DECAY", 1.0f}, {"SUSTAIN", 0.7f},
-      {"RELEASE", 2.5f}, {"CUTOFF", 2200.0f}, {"RESONANCE", 0.25f},
+      {"RELEASE", 2.5f}, {"CUTOFF", 2200.0f}, {"RESONANCE", 0.15f},
       {"FILTER_TYPE", 2.0f}, {"OVERTONE", 0.2f}, {"NOISE", 0.4f},
       {"PAN", -0.5f}, {"WAVE_B", 3.0f}, {"ATTACK_B", 1.2f},
       {"DECAY_B", 1.0f}, {"SUSTAIN_B", 0.7f}, {"RELEASE_B", 2.8f},
-      {"CUTOFF_B", 3400.0f}, {"RESONANCE_B", 0.25f}, {"FILTER_TYPE_B", 2.0f},
+      {"CUTOFF_B", 3400.0f}, {"RESONANCE_B", 0.15f}, {"FILTER_TYPE_B", 2.0f},
       {"NOISE_B", 0.3f}, {"TUNE_B", 7.0f}, {"PAN_B", 0.5f}, {"MIX", 0.5f},
       {"MIX_DEPTH", 0.5f}, {"RATE_MODE", 2.0f}, {"RATE_HZ", 0.35f},
       {"MIX_RANDOM", 0.8f}, {"MIX_SHAPE", -0.6f}, {"TIDE", 0.5f},

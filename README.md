@@ -4,7 +4,7 @@ Cotton Cloud is a compact, MIDI-playable subtractive instrument for warm,
 characterful tones and evolving textures. Its focus is hands-on sound shaping,
 not an all-purpose synthesis or effects suite.
 
-![Cotton Cloud with the TWIN MOONS preset](ui-preview.png)
+![Cotton Cloud with the TAPE GHOSTS preset](ui-preview.png)
 
 ## Getting started
 
