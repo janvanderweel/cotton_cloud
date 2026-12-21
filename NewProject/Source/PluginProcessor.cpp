@@ -61,6 +61,8 @@ DustySynthAudioProcessor::DustySynthAudioProcessor()
   glideParameter = find("GLIDE");
   driveParameter = find("DRIVE");
   tidePitchParameter = find("TIDE_PITCH");
+  fermentParameter = find("FERMENT");
+  fermentTimeParameter = find("FERMENT_TIME");
   tapeMixParameter = find("TAPE_MIX");
   tapeLoopParameter = find("TAPE_LOOP");
   tapeAgeParameter = find("TAPE_AGE");
@@ -235,6 +237,8 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   const auto velocityAmp = velocityAmpParameter->load();
   const auto velocityFilter = velocityFilterParameter->load();
   const auto tideDepth = tideParameter->load();
+  const auto ferment = fermentParameter->load();
+  const auto fermentTime = fermentTimeParameter->load();
 
   double bpm = 120.0;
 
@@ -294,6 +298,7 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
       voice->updateLayer(0, voiceA);
       voice->updateLayer(1, voiceB);
       voice->setVelocitySensitivity(velocityAmp, velocityFilter);
+      voice->setFerment(ferment, fermentTime);
       voice->setMixRamp(frame.startMix, frame.endMix);
       voice->setSyncEnabled(syncParameter->load() > 0.5f);
     }

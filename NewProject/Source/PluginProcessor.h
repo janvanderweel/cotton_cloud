@@ -118,6 +118,8 @@ private:
   std::atomic<float> *glideParameter = nullptr;
   std::atomic<float> *driveParameter = nullptr;
   std::atomic<float> *tidePitchParameter = nullptr;
+  std::atomic<float> *fermentParameter = nullptr;
+  std::atomic<float> *fermentTimeParameter = nullptr;
   std::atomic<float> *tapeMixParameter = nullptr;
   std::atomic<float> *tapeLoopParameter = nullptr;
   std::atomic<float> *tapeAgeParameter = nullptr;

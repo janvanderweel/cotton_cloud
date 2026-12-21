@@ -415,6 +415,19 @@ void SynthVoice::startNote(int midiNoteNumber, float velocity,
 
   layers[tidePitchLayer].pitchModSemitones = pitchModStart;
 
+  // every note starts fresh
+  noteAgeSeconds = 0.0;
+  fermentLevel = 0.0f;
+  fermentLow = {};
+  fermentLow2 = {};
+  driftDepth = drift = driftTarget = 0.0f;
+  driftSamplesLeft = 0;
+  crumbleGain = crumbleTarget = 1.0f;
+  grainSamplesLeft = 0;
+
+  for (auto &line : driftLines)
+    std::fill(line.begin(), line.end(), 0.0f);
+
   const double previousFrequency = glide != nullptr ? glide->lastFrequency : 0.0;
   if (glide != nullptr)
     glide->lastFrequency = baseFrequency;
@@ -565,6 +578,12 @@ void SynthVoice::prepareToPlay(double newSampleRate, int samplesPerBlock,
   layerBuffer.clear();
   postFilterOvertoneBuffer.clear();
   syncFraction.assign((size_t)maxBlockSize, -1.0f);
+
+  // room for the ferment's pitch waver, which delays by up to 5 ms
+  for (auto &line : driftLines)
+    line.assign((size_t)std::ceil(0.006 * newSampleRate) + 4, 0.0f);
+
+  driftWrite = 0;
 
   isPrepared = true;
 }
@@ -737,12 +756,125 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
     layer.panGains = layer.targetPanGains;
   }
 
-  if (anyEnvelopeActive)
+  if (anyEnvelopeActive) {
+    applyFerment(numSamples, numChannels);
+
     for (int channel = 0; channel < numChannels; ++channel)
       outputBuffer.addFrom(channel, startSample, synthBuffer, channel, 0,
                            numSamples);
+  }
 
   return anyEnvelopeActive;
+}
+
+void SynthVoice::applyFerment(int numSamples, int numChannels) {
+  noteAgeSeconds += (double)numSamples / sampleRate;
+
+  // how far along the note is: it stays fresh at first, turns in the middle
+  // and is fully fermented at the set time
+  const float progress =
+      (float)juce::jmin(1.0, noteAgeSeconds / (double)fermentSeconds);
+  const float target =
+      fermentAmount * progress * progress * (3.0f - 2.0f * progress);
+  const float startLevel = fermentLevel;
+  fermentLevel = target;
+
+  const int channels = juce::jmin(numChannels, 2);
+  const int size = (int)driftLines[0].size();
+
+  // the pitch waver reads the voice back through a short delay, so the line
+  // is always written, even while the note is still fresh
+  if (startLevel <= 0.0f && target <= 0.0f && driftDepth <= 0.0f) {
+    for (int channel = 0; channel < channels; ++channel) {
+      auto &line = driftLines[(size_t)channel];
+      const auto *data = synthBuffer.getReadPointer(channel);
+      int write = driftWrite;
+
+      for (int i = 0; i < numSamples; ++i) {
+        line[(size_t)write] = data[i];
+        write = write + 1 < size ? write + 1 : 0;
+      }
+    }
+
+    driftWrite = (driftWrite + numSamples) % size;
+    return;
+  }
+
+  const float level = 0.5f * (startLevel + target);
+  const float rate = (float)sampleRate;
+
+  // darker: two gentle poles falling from 16 kHz to about 900 Hz
+  const float cutoff = 16000.0f * std::pow(900.0f / 16000.0f, level);
+  const float smoothing =
+      1.0f - std::exp(-juce::MathConstants<float>::twoPi * cutoff / rate);
+
+  // the waver: the delay wanders by up to 2.5 ms around its centre, which
+  // bends the pitch by a few tens of cents at most. Its depth follows the
+  // level slowly, so turning the knob does not chirp.
+  const float depthTarget = level * 0.0025f * rate;
+  const float depthGlide = 1.0f - std::exp(-1.0f / (0.3f * rate));
+  const float driftGlide = 1.0f - std::exp(-1.0f / (0.12f * rate));
+
+  // the crumbling: the level is re-chosen every few tens of milliseconds;
+  // with age the dips get deeper and some become short dropouts
+  const float gainGlide = 1.0f - std::exp(-1.0f / (0.004f * rate));
+  const float dropoutChance = 0.45f * level * std::sqrt(level);
+
+  for (int i = 0; i < numSamples; ++i) {
+    if (--grainSamplesLeft <= 0) {
+      grainSamplesLeft = (int)((0.015f + 0.055f * random.nextFloat()) * rate);
+
+      crumbleTarget = random.nextFloat() < dropoutChance
+                          ? 0.12f * random.nextFloat()
+                          : 1.0f - 0.45f * level * random.nextFloat();
+    }
+
+    if (--driftSamplesLeft <= 0) {
+      driftSamplesLeft = (int)(0.15f * rate);
+      driftTarget = random.nextFloat() * 2.0f - 1.0f;
+    }
+
+    crumbleGain += gainGlide * (crumbleTarget - crumbleGain);
+    drift += driftGlide * (driftTarget - drift);
+    driftDepth += depthGlide * (depthTarget - driftDepth);
+
+    const float wet =
+        juce::jmin(1.0f, 3.0f * juce::jmap((float)i / (float)numSamples,
+                                           startLevel, target));
+    const float delay = juce::jmin((float)(size - 2),
+                                   driftDepth * (1.0f + drift));
+
+    for (int channel = 0; channel < channels; ++channel) {
+      auto *data = synthBuffer.getWritePointer(channel);
+      auto &line = driftLines[(size_t)channel];
+      line[(size_t)driftWrite] = data[i];
+
+      float position = (float)driftWrite - delay;
+      if (position < 0.0f)
+        position += (float)size;
+
+      const int first = (int)position;
+      const float fraction = position - (float)first;
+      const int second = first + 1 < size ? first + 1 : 0;
+      const float wavered =
+          line[(size_t)first] +
+          fraction * (line[(size_t)second] - line[(size_t)first]);
+
+      auto &low = fermentLow[(size_t)channel];
+      auto &low2 = fermentLow2[(size_t)channel];
+      low += smoothing * (wavered - low);
+      low2 += smoothing * (low - low2);
+
+      const float darkened = wavered + wet * (low2 - wavered);
+      data[i] = darkened * crumbleGain;
+    }
+
+    driftWrite = driftWrite + 1 < size ? driftWrite + 1 : 0;
+  }
+
+  // a third channel, if any, copies the second
+  for (int channel = channels; channel < numChannels; ++channel)
+    synthBuffer.copyFrom(channel, 0, synthBuffer, channels - 1, 0, numSamples);
 }
 
 void SynthVoice::updateLayer(int layerIndex, const LayerSettings &settings) {

@@ -24,6 +24,11 @@ inline constexpr int numVoices = 8;
 /** Largest swing of layer B's pitch that TIDE can apply, in semitones. */
 inline constexpr float maxTidePitchSemitones = 12.0f;
 
+/** Shortest and longest time a note takes to ferment. */
+inline constexpr float minFermentSeconds = 1.0f;
+inline constexpr float maxFermentSeconds = 30.0f;
+inline constexpr float defaultFermentSeconds = 8.0f;
+
 /** Longest glide time. */
 inline constexpr float maxGlideSeconds = 2.0f;
 

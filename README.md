@@ -4,7 +4,7 @@ Cotton Cloud is a compact, MIDI-playable subtractive instrument for warm,
 characterful tones and evolving textures. Its focus is hands-on sound shaping,
 not an all-purpose synthesis or effects suite.
 
-![Cotton Cloud with the TWIN MOONS preset](ui-preview.png)
+![Cotton Cloud with the TAPE GHOSTS preset](ui-preview.png)
 
 ## Getting started
 
@@ -74,6 +74,17 @@ hard sync sweep.
 Layer B can be hard-synced to layer A. Voice mode switches between polyphonic
 and monophonic playing, where overlapping notes play legato. Glide slides from
 the previous note, and Drive soft-clips the summed output.
+
+### Ferment
+
+Ferment lets each note fall apart as it sounds. A note starts clean and, over
+the FERMENT TIME (1 to 30 seconds), its highs fade (down to about 900 Hz), its
+level starts to crumble into small dips and, later, short dropouts, and its
+pitch begins to waver slowly. FERMENT sets how far it goes; at zero notes stay
+fresh. It adds no new tones: the sound only loses things as it ages. Every new note starts clean, so in a held
+chord a newly added note sounds fresh next to the older ones. It acts on each
+voice, after the A/B mix and before Drive, and the tape records the fermented
+sound.
 
 ### Tape memory
 
