@@ -35,20 +35,27 @@ const juce::String knobNames[kKnobsPerLayer] = {
     "AMOUNT",  "BRIGHT", "BALANCE", "COUNT",   "NOISE",
     "TUNE",    "FINE",   "ENV",     "KEY",    "PAN"};
 
-const char *const modParamIds[15] = {
+const char *const modParamIds[] = {
     "MIX_DEPTH", "RATE_DIV", "MIX_RANDOM", "TIDE",      "VEL_AMP",
     "VEL_FILTER", "GLIDE",   "DRIVE",      "TIDE_PITCH", "MIX_SHAPE",
-    "MIX_SPREAD", "RATE_FEEL", "RATE_CYCLES", "RATE_BARS", "RATE_HZ"};
+    "MIX_SPREAD", "RATE_FEEL", "RATE_CYCLES", "RATE_BARS", "RATE_HZ",
+    "TAPE_LOOP", "TAPE_AGE", "TAPE_WOBBLE", "TAPE_MIX"};
 
-const juce::String modNames[15] = {
+const juce::String modNames[] = {
     "DEPTH", "DIV",   "RND",   "TIDE",   "VEL AMP", "VEL FILT", "GLIDE",
     "DRIVE", "PITCH", "SHAPE", "SPREAD", "FEEL",    "CYCLES",   "BARS",
-    "HZ"};
+    "HZ",    "LOOP",  "AGE",   "WOBBLE", "MIX"};
 
-const double modDefaults[15] = {
+const double modDefaults[] = {
     0.0, (double)dusty::defaultRateDivision, 0.0, 0.0, 1.0, 0.25, 0.0, 0.0,
     0.0, 0.0, 0.0, 0.0, (double)dusty::defaultRateCycles,
-    (double)dusty::defaultRateBars, (double)dusty::defaultRateHz};
+    (double)dusty::defaultRateBars, (double)dusty::defaultRateHz,
+    (double)dusty::defaultTapeLoop, 0.4, 0.25, 0.0};
+
+static_assert(std::size(modParamIds) == ModKnob::count, "one ID per mod knob");
+static_assert(std::size(modNames) == ModKnob::count, "one name per mod knob");
+static_assert(std::size(modDefaults) == ModKnob::count,
+              "one default per mod knob");
 
 const double defaultValues[kKnobsPerLayer] = {0.1, 0.1, 1.0, 0.4, 2000.0,
                                               0.1, 0.0, 0.5, 0.5, 6.0,
@@ -77,21 +84,23 @@ juce::String formatGlide(double seconds) {
 
 /** The text for modulation and performance knob i. */
 juce::String formatMod(int i, double value) {
-  if (i == 1)
+  if (i == ModKnob::rateDivision)
     return labelAt(dusty::rateDivisionLabels(), value);
-  if (i == 11)
+  if (i == ModKnob::rateFeel)
     return labelAt(dusty::rateFeelLabels(), value);
-  if (i == 12)
+  if (i == ModKnob::rateCycles)
     return juce::String(juce::roundToInt(value));
-  if (i == 13)
+  if (i == ModKnob::rateBars)
     return labelAt(dusty::rateBarsLabels(), value) + " BAR";
-  if (i == 14)
+  if (i == ModKnob::rateHz)
     return juce::String(value, value < 10.0 ? 2 : 1) + " Hz";
-  if (i == 6)
+  if (i == ModKnob::tapeLoop)
+    return labelAt(dusty::tapeLoopLabels(), value);
+  if (i == ModKnob::glide)
     return formatGlide(value);
-  if (i == 8)
+  if (i == ModKnob::tidePitch)
     return (value > 0.05 ? "+" : "") + juce::String(value, 1) + " ST";
-  if (i == 9)
+  if (i == ModKnob::shape)
     return (value > 0.005 ? "+" : "") +
            juce::String(juce::roundToInt(value * 100.0)) + " %";
   return formatPercent(value);
@@ -450,12 +459,14 @@ DustyEditorView::DustyEditorView(
         juce::AudioProcessorValueTreeState::SliderAttachment>(
         audioProcessor.apvts, modParamIds[i], slider);
 
-    const bool stepped = (i == 1 || (i >= 11 && i <= 13));
-    const bool bipolar = (i == 8 || i == 9);
+    const bool stepped = (i == ModKnob::rateDivision ||
+                          (i >= ModKnob::rateFeel && i <= ModKnob::rateBars) ||
+                          i == ModKnob::tapeLoop);
+    const bool bipolar = (i == ModKnob::tidePitch || i == ModKnob::shape);
 
     // tide pitch is in tenths of a semitone, so its detent is narrow too
     if (bipolar)
-      slider.setCentreDetent(true, i == 9 ? 0.02 : 0.002);
+      slider.setCentreDetent(true, i == ModKnob::shape ? 0.02 : 0.002);
 
     slider.getProperties().set(
         dusty::knobStyleProperty,
@@ -469,11 +480,11 @@ DustyEditorView::DustyEditorView(
     slider.getProperties().set(dusty::dimmedProperty, false);
 
     // glide is a short horizontal slider in the voice column
-    if (i == 6)
+    if (i == ModKnob::glide)
       slider.setSliderStyle(juce::Slider::LinearHorizontal);
 
     // depth is a vertical slider beside the A/B fader it swings
-    if (i == 0) {
+    if (i == ModKnob::depth) {
       slider.setSliderStyle(juce::Slider::LinearVertical);
       slider.setSliderSnapsToMousePosition(false);
       slider.getProperties().set(dusty::barProperty, true);
@@ -491,7 +502,7 @@ DustyEditorView::DustyEditorView(
       repaint(modKnobRects[(size_t)i]);
       repaint(modValueRects[(size_t)i]);
 
-      if (i == 0 || i == 2)
+      if (i == ModKnob::depth || i == ModKnob::random)
         updateModulationDisplay();
     };
   }
@@ -509,6 +520,16 @@ DustyEditorView::DustyEditorView(
     };
     addAndMakeVisible(*rateModeSelector);
     updateRateMode();
+
+    auto *freezeParameter = audioProcessor.apvts.getParameter("TAPE_FREEZE");
+    jassert(freezeParameter != nullptr);
+
+    freezeSelector = std::make_unique<WaveSelector>(
+        *freezeParameter, juce::StringArray{"OFF", "FREEZE"});
+    freezeSelector->onContextMenu = [this] {
+      showMidiMenu(-1, -1, "TAPE_FREEZE");
+    };
+    addAndMakeVisible(*freezeSelector);
   }
 
   presetPrevButton.setButtonText(juce::String::charToString(0x2039));
@@ -577,6 +598,7 @@ DustyEditorView::DustyEditorView(
 
   registerHint(mixSlider, "MIX");
   registerHint(*rateModeSelector, "RATE_MODE");
+  registerHint(*freezeSelector, "TAPE_FREEZE");
   registerHint(presetPrevButton, "PRESET_PREV");
   registerHint(presetNextButton, "PRESET_NEXT");
   registerHint(presetSaveButton, "PRESET_SAVE");
@@ -647,25 +669,32 @@ void DustyEditorView::resized() {
 
   // columns, left to right: the signal path from the oscillators to the
   // output. The first five are shared by both channels, one row each.
-  constexpr int columnWidths[7] = {88, 128, 152, 208, 200, 100, 200};
-  int columnX[8];
+  enum Column { voiceColumn, oscColumn, envColumn, filterColumn,
+                textureColumn, mixColumn, motionColumn, effectsColumn,
+                numColumns };
+  constexpr int columnWidths[] = {88, 128, 152, 208, 200, 100, 208, 164};
+  static_assert(std::size(columnWidths) == numColumns, "one width per column");
+
+  int columnX[numColumns + 1];
   columnX[0] = margin;
 
-  for (int i = 0; i < 7; ++i)
+  for (int i = 0; i < numColumns; ++i)
     columnX[i + 1] = columnX[i] + columnWidths[i];
 
   auto content = [&](int column) {
     auto area = juce::Rectangle<int>(columnX[column], 0, columnWidths[column],
                                      0);
-    return column == 0   ? area.withTrimmedRight(8)
-           : column == 6 ? area.withTrimmedLeft(8)
+    return column == voiceColumn     ? area.withTrimmedRight(8)
+           : column == effectsColumn ? area.withTrimmedLeft(8)
                          : area.reduced(8, 0);
   };
 
-  for (int i = 0; i < 6; ++i)
+  // a rule between each pair of columns
+  for (int i = 0; i < numColumns - 1; ++i)
     columnRuleRects[(size_t)i] = {columnX[i + 1], panelTop, 1, totalHeight};
 
-  dividerRect = {columnX[1], panelTop + rowHeight, columnX[5] - columnX[1], 1};
+  dividerRect = {columnX[oscColumn], panelTop + rowHeight,
+                 columnX[mixColumn] - columnX[oscColumn], 1};
 
   // a name above, the control, and its value below; the control is centred
   // in rowSize so cells of different sizes share a baseline
@@ -699,12 +728,13 @@ void DustyEditorView::resized() {
     const int rowY = panelTop + layer * rowHeight;
     const int top = rowY + 26;
 
-    panelRects[(size_t)layer] = {columnX[1], rowY, columnX[5] - columnX[1],
+    panelRects[(size_t)layer] = {columnX[oscColumn], rowY,
+                                 columnX[mixColumn] - columnX[oscColumn],
                                  rowHeight};
 
     // oscillator: the channel letter, a stack of waveforms, then the pitch
     // and pan knobs beside it
-    const auto osc = content(1);
+    const auto osc = content(oscColumn);
     channelHeaderRects[(size_t)layer] = {osc.getX(), rowY + 2, 16, 18};
     pitchCaptionRects[(size_t)layer] = {osc.getX() + 18, rowY + 4,
                                         osc.getWidth() - 18, 12};
@@ -719,7 +749,7 @@ void DustyEditorView::resized() {
                      osc.getWidth() - 40, 34);
 
     // envelope: the curve above four sliders
-    const auto env = content(2);
+    const auto env = content(envColumn);
     envCaptionRects[(size_t)layer] = {env.getX(), rowY + 4, env.getWidth(), 12};
     envCurveRects[(size_t)layer] = {env.getX(), top, env.getWidth(), 50};
 
@@ -737,7 +767,7 @@ void DustyEditorView::resized() {
 
     // filter: the type on top, the cutoff as the largest knob, then the
     // resonance, envelope amount and key tracking
-    const auto filter = content(3);
+    const auto filter = content(filterColumn);
     filterCaptionRects[(size_t)layer] = {filter.getX(), rowY + 4,
                                          filter.getWidth(), 12};
     filterTypeRects[(size_t)layer] = {filter.getX(), top, filter.getWidth(),
@@ -754,7 +784,7 @@ void DustyEditorView::resized() {
                    filterCell, 44);
 
     // texture: the overtone stack, the count as a bar, and the noise
-    const auto texture = content(4);
+    const auto texture = content(textureColumn);
     const int cell = texture.getWidth() / 3;
     textureCaptionRects[(size_t)layer] = {texture.getX(), rowY + 4,
                                           texture.getWidth(), 12};
@@ -778,7 +808,7 @@ void DustyEditorView::resized() {
 
   // voice column: mode, glide and oscillator sync
   {
-    const auto voice = content(0);
+    const auto voice = content(voiceColumn);
     const int x = voice.getX();
     const int w = voice.getWidth();
 
@@ -788,10 +818,10 @@ void DustyEditorView::resized() {
     modeRects[0] = {x, panelTop + 56, w, 22};
     modeSelectors[0]->setBounds(modeRects[0]);
 
-    modNameRects[6] = {x, panelTop + 150, w, 12};
-    modKnobRects[6] = {x, panelTop + 166, w, 22};
-    modValueRects[6] = {x, panelTop + 192, w, 14};
-    modKnobs[6].setBounds(modKnobRects[6]);
+    modNameRects[ModKnob::glide] = {x, panelTop + 150, w, 12};
+    modKnobRects[ModKnob::glide] = {x, panelTop + 166, w, 22};
+    modValueRects[ModKnob::glide] = {x, panelTop + 192, w, 14};
+    modKnobs[ModKnob::glide].setBounds(modKnobRects[ModKnob::glide]);
 
     modeNameRects[1] = {x, panelTop + 270, w, 12};
     modeRects[1] = {x, panelTop + 286, w, 22};
@@ -802,11 +832,11 @@ void DustyEditorView::resized() {
   // fader, so it gets a slider of the same length right next to it, and the
   // swing shows as a band on the fader
   {
-    const int x = columnX[5];
-    const auto mixColumn = content(5);
+    const int x = columnX[mixColumn];
+    const auto mixArea = content(mixColumn);
 
-    groupCaptionRects[1] = {mixColumn.getX(), panelTop + 4,
-                            mixColumn.getWidth(), 12};
+    groupCaptionRects[1] = {mixArea.getX(), panelTop + 4,
+                            mixArea.getWidth(), 12};
 
     mixARect = {x, panelTop + 24, 52, 14};
     mixSliderRect = {x + 11, panelTop + 42, 30, totalHeight - 42 - 48};
@@ -818,17 +848,17 @@ void DustyEditorView::resized() {
 
     // the depth slider's track is 4 px shorter at each end than the fader's,
     // so inset it to line the two tracks up
-    modNameRects[0] = {depthX, panelTop + 24, 48, 14};
-    modKnobRects[0] = {depthX + 9, mixSliderRect.getY() + 4, 30,
+    modNameRects[ModKnob::depth] = {depthX, panelTop + 24, 48, 14};
+    modKnobRects[ModKnob::depth] = {depthX + 9, mixSliderRect.getY() + 4, 30,
                        mixSliderRect.getHeight() - 8};
-    modValueRects[0] = {depthX, mixValueRect.getY(), 48, 14};
-    modKnobs[0].setBounds(modKnobRects[0]);
+    modValueRects[ModKnob::depth] = {depthX, mixValueRect.getY(), 48, 14};
+    modKnobs[ModKnob::depth].setBounds(modKnobRects[ModKnob::depth]);
   }
 
   // motion: the LFO that moves the mix, and tide; below it the velocity
   // response and the drive
   {
-    const auto motion = content(6);
+    const auto motion = content(motionColumn);
     const int x = motion.getX();
     const int cell = motion.getWidth() / 4;
 
@@ -840,8 +870,9 @@ void DustyEditorView::resized() {
 
     // the two rate slots hold whichever knobs the rate mode uses, so each
     // knob of a slot sits on the same cell
-    const int firstSlot[3] = {1, 12, 14};  // division, cycles, hertz
-    const int secondSlot[2] = {11, 13};    // feel, bars
+    const int firstSlot[3] = {ModKnob::rateDivision, ModKnob::rateCycles,
+                              ModKnob::rateHz};
+    const int secondSlot[2] = {ModKnob::rateFeel, ModKnob::rateBars};
 
     for (const int i : firstSlot)
       placeModCell(i, x, panelTop + 60, cell, 44);
@@ -849,18 +880,42 @@ void DustyEditorView::resized() {
     for (const int i : secondSlot)
       placeModCell(i, x + cell, panelTop + 60, cell, 44);
 
-    placeModCell(9, x + 2 * cell, panelTop + 60, cell, 44);   // shape
-    placeModCell(10, x + 3 * cell, panelTop + 60, cell, 44);  // spread
+    placeModCell(ModKnob::shape, x + 2 * cell, panelTop + 60, cell, 44);
+    placeModCell(ModKnob::spread, x + 3 * cell, panelTop + 60, cell, 44);
 
-    const int secondRow[3] = {2, 3, 8}; // random, tide, tide pitch
+    const int secondRow[3] = {ModKnob::random, ModKnob::tide,
+                              ModKnob::tidePitch};
 
     for (int slot = 0; slot < 3; ++slot)
       placeModCell(secondRow[slot], x + slot * cell, panelTop + 156, cell, 44);
 
-    const int third = motion.getWidth() / 3;
-    placeModCell(4, x, panelTop + 292, third, 44, 56);
-    placeModCell(5, x + third, panelTop + 292, third, 44, 56);
-    placeModCell(7, x + 2 * third, panelTop + 292, third, 56);
+    const int half = motion.getWidth() / 2;
+    placeModCell(ModKnob::velocityAmp, x, panelTop + 292, half, 44, 56);
+    placeModCell(ModKnob::velocityFilter, x + half, panelTop + 292, half, 44,
+                  56);
+  }
+
+  // tape memory: the last stage, so the last column. The loop length and
+  // age on top, the wobble and the amount below, then the freeze switch.
+  {
+    const auto tapeColumn = content(effectsColumn);
+    const int x = tapeColumn.getX();
+    const int cell = tapeColumn.getWidth() / 2;
+
+    groupCaptionRects[4] = {x, panelTop + 4, tapeColumn.getWidth(), 12};
+    groupCaptionRects[5] = {x, panelTop + 138, tapeColumn.getWidth(), 12};
+
+    // the drive comes first, as it does in the signal path
+    placeModCell(ModKnob::drive, x, panelTop + 30, tapeColumn.getWidth(), 56);
+
+    placeModCell(ModKnob::tapeLoop, x, panelTop + 162, cell, 56);
+    placeModCell(ModKnob::tapeAge, x + cell, panelTop + 162, cell, 56);
+    placeModCell(ModKnob::tapeWobble, x, panelTop + 262, cell, 56);
+    placeModCell(ModKnob::tapeMix, x + cell, panelTop + 262, cell, 56);
+
+    freezeNameRect = {x, panelTop + 370, tapeColumn.getWidth(), 12};
+    freezeRect = {x, panelTop + 386, tapeColumn.getWidth(), 22};
+    freezeSelector->setBounds(freezeRect);
   }
 
   footerRect = {margin, getHeight() - 48, getWidth() - 2 * margin, 26};
@@ -1274,7 +1329,12 @@ void DustyEditorView::paintModulation(juce::Graphics &g) {
   const auto accent = colour(palette::accent);
 
   drawGroupCaption(g, groupCaptionRects[2], "A/B LFO + TIDE");
-  drawGroupCaption(g, groupCaptionRects[3], "VELOCITY + OUT");
+  drawGroupCaption(g, groupCaptionRects[3], "VELOCITY");
+  drawGroupCaption(g, groupCaptionRects[4], "EFFECTS");
+  drawGroupCaption(g, groupCaptionRects[5], "TAPE MEMORY");
+
+  LAF::drawTracked(g, "FREEZE", LAF::sans(9.0f), ink.withAlpha(0.62f),
+                   freezeNameRect, juce::Justification::centred, 1.6f);
 
   for (int i = 0; i < numModKnobs; ++i) {
     const int index = modDepthIndex + i;
@@ -1314,7 +1374,7 @@ void DustyEditorView::paintFooter(juce::Graphics &g) {
       {arrowText, 0}, {"FILTER", flowFilter}, {arrowText, 0},
       {"AMP", flowAmp},       {arrowText, 0}, {"PAN", flowPan},
       {"  +  ", 0},           {"A/B MIX", flowMix},   {arrowText, 0},
-      {"DRIVE", flowDrive}};
+      {"DRIVE", flowDrive},   {arrowText, 0}, {"TAPE", flowTape}};
 
   const auto flowFont = LAF::sans(7.5f);
   constexpr float tracking = 1.1f;
@@ -1534,21 +1594,22 @@ void DustyEditorView::updateEditedState() {
 void DustyEditorView::updateRateMode() {
   const int mode = rateModeSelector->getSelectedIndex();
 
-  modKnobs[1].setVisible(mode == dusty::rateBeat);
-  modKnobs[11].setVisible(mode == dusty::rateBeat);
-  modKnobs[12].setVisible(mode == dusty::rateRatio);
-  modKnobs[13].setVisible(mode == dusty::rateRatio);
-  modKnobs[14].setVisible(mode == dusty::rateTime);
+  modKnobs[ModKnob::rateDivision].setVisible(mode == dusty::rateBeat);
+  modKnobs[ModKnob::rateFeel].setVisible(mode == dusty::rateBeat);
+  modKnobs[ModKnob::rateCycles].setVisible(mode == dusty::rateRatio);
+  modKnobs[ModKnob::rateBars].setVisible(mode == dusty::rateRatio);
+  modKnobs[ModKnob::rateHz].setVisible(mode == dusty::rateTime);
 
-  repaint(modNameRects[1].getUnion(modValueRects[11]));
+  repaint(modNameRects[ModKnob::rateDivision].getUnion(
+      modValueRects[ModKnob::rateFeel]));
 }
 
 void DustyEditorView::updateModulationDisplay() {
   using namespace dusty;
 
   const float centre = (float)mixSlider.getValue();
-  const float depth = (float)modKnobs[0].getValue();
-  const float randomness = (float)modKnobs[2].getValue();
+  const float depth = (float)modKnobs[ModKnob::depth].getValue();
+  const float randomness = (float)modKnobs[ModKnob::random].getValue();
   const float live = audioProcessor.getLiveMix();
   const bool hasSwing = depth > 0.0001f;
 
@@ -1610,47 +1671,59 @@ juce::String DustyEditorView::controlLabel(int index) const {
   if (index == modDepthIndex)
     return "MIX  " + dot() + "  DEPTH";
 
-  if (index == modRateIndex)
+  if (index == modDepthIndex + ModKnob::rateDivision)
     return "RATE  " + dot() + "  DIVISION";
 
-  if (index == modDepthIndex + 11)
+  if (index == modDepthIndex + ModKnob::rateFeel)
     return "RATE  " + dot() + "  FEEL";
 
-  if (index == modDepthIndex + 12)
+  if (index == modDepthIndex + ModKnob::rateCycles)
     return "RATE  " + dot() + "  CYCLES";
 
-  if (index == modDepthIndex + 13)
+  if (index == modDepthIndex + ModKnob::rateBars)
     return "RATE  " + dot() + "  BARS";
 
-  if (index == modDepthIndex + 14)
+  if (index == modDepthIndex + ModKnob::rateHz)
     return "RATE  " + dot() + "  HERTZ";
 
-  if (index == modRandomIndex)
+  if (index == modDepthIndex + ModKnob::random)
     return "MIX  " + dot() + "  RANDOM";
 
-  if (index == tideIndex)
+  if (index == modDepthIndex + ModKnob::tide)
     return "MOTION  " + dot() + "  TIDE";
 
-  if (index == velocityAmpIndex)
+  if (index == modDepthIndex + ModKnob::velocityAmp)
     return "PERFORMANCE  " + dot() + "  VELOCITY AMP";
 
-  if (index == velocityFilterIndex)
+  if (index == modDepthIndex + ModKnob::velocityFilter)
     return "PERFORMANCE  " + dot() + "  VELOCITY FILTER";
 
-  if (index == modDepthIndex + 6)
+  if (index == modDepthIndex + ModKnob::glide)
     return "PERFORMANCE  " + dot() + "  GLIDE";
 
-  if (index == modDepthIndex + 7)
+  if (index == modDepthIndex + ModKnob::drive)
     return "OUTPUT  " + dot() + "  DRIVE";
 
-  if (index == modDepthIndex + 8)
+  if (index == modDepthIndex + ModKnob::tidePitch)
     return "MOTION  " + dot() + "  TIDE PITCH  " + dot() + "  B";
 
-  if (index == modDepthIndex + 9)
+  if (index == modDepthIndex + ModKnob::shape)
     return "MIX  " + dot() + "  SHAPE";
 
-  if (index == modDepthIndex + 10)
+  if (index == modDepthIndex + ModKnob::spread)
     return "MIX  " + dot() + "  SPREAD  " + dot() + "  VOICE PHASE";
+
+  if (index == modDepthIndex + ModKnob::tapeLoop)
+    return "TAPE  " + dot() + "  LOOP LENGTH";
+
+  if (index == modDepthIndex + ModKnob::tapeAge)
+    return "TAPE  " + dot() + "  AGE";
+
+  if (index == modDepthIndex + ModKnob::tapeWobble)
+    return "TAPE  " + dot() + "  WOBBLE";
+
+  if (index == modDepthIndex + ModKnob::tapeMix)
+    return "TAPE  " + dot() + "  MIX";
 
   const int layer = index / knobsPerLayer;
   const int kind = index % knobsPerLayer;

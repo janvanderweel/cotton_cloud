@@ -278,6 +278,7 @@ public:
     rateTarget = rateMultiplier = 1.0f;
     retargetCountdown = 0.0;
     liveMix = 0.5f;
+    gateNeedsSnap = true;
   }
 
   Frame advance(float centre, float depth, const RateSetting &rate,
@@ -306,7 +307,22 @@ public:
     const float effectiveDepth =
         juce::jlimit(0.0f, 1.0f, safeDepth * depthMultiplier);
 
-    const auto frame = Frame::make(safeCentre, effectiveDepth, depthMultiplier,
+    // DEPTH at zero means no movement at all, so the tide (filter, brightness
+    // and pitch) is silenced along with the mix swing. The gate glides, so
+    // sweeping the depth to zero does not step the filter or pitch.
+    const float gateTarget = safeDepth > 0.0f ? 1.0f : 0.0f;
+
+    if (gateNeedsSnap) {
+      tideGate = gateTarget;
+      gateNeedsSnap = false;
+    } else {
+      tideGate += (gateTarget - tideGate) *
+                  (1.0f - std::exp(-(float)dt / tideGateSeconds));
+    }
+
+    const float tideScale = depthMultiplier * tideGate;
+
+    const auto frame = Frame::make(safeCentre, effectiveDepth, tideScale,
                                    shape, startPhase, phase);
 
     liveMix = 0.5f * (frame.startMix + frame.endMix);
@@ -348,8 +364,13 @@ private:
     rateMultiplier += (rateTarget - rateMultiplier) * coeff;
   }
 
+  static constexpr float tideGateSeconds = 0.05f;
+
   double sampleRate = 44100.0;
   double phase = 0.0;
+
+  float tideGate = 1.0f;
+  bool gateNeedsSnap = true;
 
   float depthMultiplier = 1.0f;
   float rateMultiplier = 1.0f;

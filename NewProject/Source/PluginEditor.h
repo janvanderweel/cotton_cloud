@@ -21,6 +21,33 @@
 #include <memory>
 #include <vector>
 
+/** The modulation and performance knobs, in the order of the arrays in
+    PluginEditor.cpp. Append new ones before count. */
+struct ModKnob {
+  enum : int {
+    depth,
+    rateDivision,
+    random,
+    tide,
+    velocityAmp,
+    velocityFilter,
+    glide,
+    drive,
+    tidePitch,
+    shape,
+    spread,
+    rateFeel,
+    rateCycles,
+    rateBars,
+    rateHz,
+    tapeLoop,
+    tapeAge,
+    tapeWobble,
+    tapeMix,
+    count
+  };
+};
+
 /** A rotary knob with an optional magnetic centre detent.
 
     The detent only engages on mouse-up, so the knob never fights the pointer
@@ -108,15 +135,11 @@ private:
   static constexpr int numKnobs = numLayers * knobsPerLayer;
   static constexpr int mixIndex = numKnobs;
   static constexpr int modDepthIndex = numKnobs + 1;
-  static constexpr int modRateIndex = numKnobs + 2;
-  static constexpr int modRandomIndex = numKnobs + 3;
-  static constexpr int tideIndex = numKnobs + 4;
-  static constexpr int velocityAmpIndex = numKnobs + 5;
-  static constexpr int velocityFilterIndex = numKnobs + 6;
   // the mod knobs after glide's neighbours: the rate has one knob per
   // parameter (division, feel, cycles, bars, hertz); only the two that belong
   // to the chosen rate mode are shown, in the same two slots
-  static constexpr int numModKnobs = 15;
+  static constexpr int numModKnobs = ModKnob::count;
+  // the last four mod knobs are the tape memory: loop, age, wobble, mix
 
   void setActiveControl(int index);
   void setActiveWave(int layer);
@@ -180,6 +203,11 @@ private:
   std::unique_ptr<WaveSelector> rateModeSelector;
   juce::Rectangle<int> rateModeRect;
 
+  // the tape memory's freeze switch
+  std::unique_ptr<WaveSelector> freezeSelector;
+  juce::Rectangle<int> freezeNameRect;
+  juce::Rectangle<int> freezeRect;
+
   juce::TextButton presetPrevButton, presetNextButton, presetSaveButton;
   std::unique_ptr<juce::TextEditor> nameEditor;
 
@@ -212,9 +240,9 @@ private:
   juce::Rectangle<int> mixARect;
   juce::Rectangle<int> mixBRect;
   juce::Rectangle<int> mixValueRect;
-  // captions for the voice, mix, motion and output columns
-  std::array<juce::Rectangle<int>, 4> groupCaptionRects;
-  std::array<juce::Rectangle<int>, 6> columnRuleRects;
+  // captions for the voice, mix, motion, velocity, effects and tape groups
+  std::array<juce::Rectangle<int>, 6> groupCaptionRects;
+  std::array<juce::Rectangle<int>, 7> columnRuleRects;
   std::array<juce::Rectangle<int>, numLayers> envCurveRects;
 
   juce::Rectangle<int> presetCaptionRect;
@@ -257,7 +285,7 @@ public:
 
   void resized() override;
 
-  static constexpr int designWidth = 1120;
+  static constexpr int designWidth = 1292;
   static constexpr int designHeight = 648;
 
 private:

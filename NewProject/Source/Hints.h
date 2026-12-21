@@ -102,6 +102,18 @@ inline juce::String hintFor(juce::String id) {
       {"TIDE_PITCH", "Lets the movement bend layer B's pitch up or down. "
                      "Great together with Osc Sync."},
 
+      // tape memory
+      {"TAPE_LOOP", "How long the tape loop is, in note lengths of the song "
+                    "tempo. What you play comes back one loop later."},
+      {"TAPE_AGE", "How fast old passes fade. Low remembers for a long time, "
+                   "high lets each pass get darker and softer, then vanish."},
+      {"TAPE_WOBBLE", "Slow pitch drift and flutter, like worn tape."},
+      {"TAPE_MIX", "How much of the tape you hear. At zero the tape is off, "
+                   "but it keeps listening."},
+      {"TAPE_FREEZE", "Stops new sound going onto the tape and holds what is "
+                      "on it, so you can keep one moment as a drone. Wobble "
+                      "still drifts it."},
+
       // playing
       {"VOICE_MODE", "Poly lets you play chords. Mono plays one note at a "
                      "time, which suits basses and leads."},
@@ -137,7 +149,8 @@ enum FlowStage : int {
   flowAmp = 8,
   flowPan = 16,
   flowMix = 32,
-  flowDrive = 64
+  flowDrive = 64,
+  flowTape = 128
 };
 
 /** The stages a control acts on, so the footer can light them up while the
@@ -174,6 +187,9 @@ inline int flowStagesFor(juce::String id) {
 
   if (id == "DRIVE")
     return flowDrive;
+
+  if (id.startsWith("TAPE_"))
+    return flowTape;
 
   return 0;
 }
