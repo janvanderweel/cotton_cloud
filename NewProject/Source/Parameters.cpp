@@ -8,6 +8,7 @@
 
 #include "Parameters.h"
 #include "MixModulation.h"
+#include "TapeMemory.h"
 
 namespace dusty {
 
@@ -154,6 +155,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   hzRange.setSkewForCentre(1.0f);
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "RATE_HZ", "Rate Hz", hzRange, defaultRateHz));
+
+  // The tape memory: the last stage of the chain, off at a mix of zero.
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "TAPE_MIX", "Tape Mix", 0.0f, 1.0f, 0.0f));
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "TAPE_LOOP", "Tape Loop", tapeLoopLabels(), defaultTapeLoop));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "TAPE_AGE", "Tape Age", 0.0f, 1.0f, 0.4f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "TAPE_WOBBLE", "Tape Wobble", 0.0f, 1.0f, 0.25f));
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "TAPE_FREEZE", "Tape Freeze", juce::StringArray{"OFF", "FREEZE"}, 0));
 
   return {params.begin(), params.end()};
 }

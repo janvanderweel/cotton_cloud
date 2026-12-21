@@ -49,6 +49,7 @@ target_sources(Cotton_Cloud
         Source/SynthVoice.cpp
         Source/SynthVoice.h
         Source/MixModulation.h
+        Source/TapeMemory.h
         Source/SynthSound.h)
 
 target_compile_definitions(Cotton_Cloud

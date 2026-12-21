@@ -15,6 +15,7 @@
 #include "../Source/PresetManager.h"
 #include "../Source/SynthSound.h"
 #include "../Source/SynthVoice.h"
+#include "../Source/TapeMemory.h"
 
 #include <cstdlib>
 
@@ -998,6 +999,17 @@ public:
       const int holdSamples = (int)(sampleRate * juce::jmax(1.5, 2.0 * attack));
       const int releaseSamples = (int)(sampleRate * juce::jmin(6.0f, release + 0.5f));
 
+      // the tape is part of the sound, so presets that use it are measured
+      // with it on (120 bpm)
+      dusty::TapeMemory tape;
+      tape.prepare(sampleRate, 2);
+      dusty::TapeMemory::Settings tapeSettings;
+      tapeSettings.loopSeconds =
+          dusty::tapeLoopBeats[juce::roundToInt(plainValue(apvts, "TAPE_LOOP"))] * 0.5;
+      tapeSettings.age = plainValue(apvts, "TAPE_AGE");
+      tapeSettings.wobble = plainValue(apvts, "TAPE_WOBBLE");
+      tapeSettings.mix = plainValue(apvts, "TAPE_MIX");
+
       juce::AudioBuffer<float> out(2, holdSamples + releaseSamples);
       out.clear();
       juce::MidiBuffer midi;
@@ -1015,6 +1027,7 @@ public:
             blockMidi.addEvent(metadata.getMessage(),
                                metadata.samplePosition - start);
         synth.renderNextBlock(block, blockMidi, 0, n);
+        tape.process(block, tapeSettings);
       }
 
       // both channels count: a panned layer is louder on one side
@@ -1283,6 +1296,19 @@ public:
       expectEquals(groupOf("VELVET NEBULA"), juce::String("DREAMY"));
       expectEquals(groupOf("MINI LEAD"), juce::String("SPOTLIGHT"));
       expectEquals(groupOf("HEARTBEAT"), juce::String("HEARTBEAT"));
+    }
+
+    beginTest("loading a preset is counted, saving one is not");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+      const int before = presets.getLoadCount();
+      presets.selectPreset(5);
+      expectEquals(presets.getLoadCount(), before + 1);
+      presets.next();
+      expectEquals(presets.getLoadCount(), before + 2);
+      presets.restoreFromStateName("INIT");
+      expectEquals(presets.getLoadCount(), before + 2);
     }
 
     beginTest("next and previous wrap around");
@@ -1662,7 +1688,236 @@ public:
   }
 };
 
+class TapeMemoryTests : public juce::UnitTest {
+public:
+  TapeMemoryTests() : juce::UnitTest("TapeMemory", "Dusty") {}
+
+  void runTest() override {
+    constexpr double sampleRate = 48000.0;
+
+    // runs the tape over a long signal in blocks, as a host would
+    auto run = [&](dusty::TapeMemory &tape, const std::vector<float> &input,
+                   const dusty::TapeMemory::Settings &settings) {
+      std::vector<float> output;
+      output.reserve(input.size());
+
+      for (size_t start = 0; start < input.size(); start += 512) {
+        const int length = (int)std::min<size_t>(512, input.size() - start);
+        juce::AudioBuffer<float> buffer(2, length);
+
+        for (int i = 0; i < length; ++i) {
+          buffer.setSample(0, i, input[start + (size_t)i]);
+          buffer.setSample(1, i, input[start + (size_t)i]);
+        }
+
+        tape.process(buffer, settings);
+
+        for (int i = 0; i < length; ++i)
+          output.push_back(buffer.getSample(0, i));
+      }
+
+      return output;
+    };
+
+    auto noise = [](size_t length, float level, int seed) {
+      juce::Random random(seed);
+      std::vector<float> out(length);
+
+      for (auto &sample : out)
+        sample = (random.nextFloat() * 2.0f - 1.0f) * level;
+
+      return out;
+    };
+
+    auto rms = [](const std::vector<float> &signal, size_t from, size_t to) {
+      double sum = 0.0;
+
+      for (size_t i = from; i < to; ++i)
+        sum += (double)signal[i] * signal[i];
+
+      return (float)std::sqrt(sum / (double)(to - from));
+    };
+
+    beginTest("the tape parameters exist, with the tape off by default");
+    {
+      TestProcessor processor;
+
+      for (const char *id : {"TAPE_MIX", "TAPE_LOOP", "TAPE_AGE",
+                             "TAPE_WOBBLE", "TAPE_FREEZE"})
+        expect(processor.apvts.getParameter(id) != nullptr, id);
+
+      expectEquals(plainValue(processor.apvts, "TAPE_MIX"), 0.0f);
+      expectEquals(plainValue(processor.apvts, "TAPE_FREEZE"), 0.0f);
+    }
+
+    beginTest("a mix of zero leaves the sound untouched");
+    {
+      dusty::TapeMemory tape;
+      tape.prepare(sampleRate, 2);
+      const auto input = noise(20000, 0.5f, 7);
+      dusty::TapeMemory::Settings settings;
+      settings.mix = 0.0f;
+      settings.wobble = 1.0f;
+      const auto output = run(tape, input, settings);
+
+      for (size_t i = 0; i < input.size(); ++i)
+        if (input[i] != output[i]) {
+          expect(false, "sample " + juce::String((int)i) + " changed");
+          break;
+        }
+    }
+
+    beginTest("a sound comes back one loop later, quieter each time");
+    {
+      dusty::TapeMemory tape;
+      tape.prepare(sampleRate, 2);
+      std::vector<float> input(30000, 0.0f);
+      input[100] = 0.5f;
+
+      dusty::TapeMemory::Settings settings;
+      settings.loopSeconds = 0.1; // 4800 samples
+      settings.mix = 1.0f;
+      settings.wobble = 0.0f;
+      const auto output = run(tape, input, settings);
+
+      auto peakNear = [&](size_t centre) {
+        float peak = 0.0f;
+
+        for (size_t i = centre - 40; i <= centre + 40; ++i)
+          peak = juce::jmax(peak, std::abs(output[i]));
+
+        return peak;
+      };
+
+      const float first = peakNear(100 + 4800);
+      const float second = peakNear(100 + 9600);
+
+      logMessage("echoes " + juce::String(first) + ", " + juce::String(second));
+      expect(first > 0.2f && first < 0.45f, "first echo " + juce::String(first));
+      expect(second > 0.02f && second < first, "second echo " + juce::String(second));
+      expect(rms(output, 1000, 4500) < 1.0e-4f, "nothing before the loop is up");
+    }
+
+    beginTest("freeze holds the loop while an unfrozen loop fades away");
+    {
+      const size_t burst = (size_t)(0.5 * sampleRate);
+      const size_t silence = (size_t)(5.0 * sampleRate);
+
+      auto ringAfterBurst = [&](bool freeze) {
+        dusty::TapeMemory tape;
+        tape.prepare(sampleRate, 2);
+
+        dusty::TapeMemory::Settings settings;
+        settings.loopSeconds = 0.1;
+        settings.mix = 1.0f;
+        settings.wobble = 0.0f;
+        settings.age = 0.4f;
+
+        run(tape, noise(burst, 0.3f, 3), settings);
+        settings.freeze = freeze;
+        const auto tail = run(tape, std::vector<float>(silence, 0.0f), settings);
+
+        const auto early = rms(tail, (size_t)(0.3 * sampleRate),
+                               (size_t)(0.4 * sampleRate));
+        const auto late = rms(tail, silence - (size_t)(0.1 * sampleRate), silence);
+        return std::make_pair(early, late);
+      };
+
+      const auto frozen = ringAfterBurst(true);
+      const auto fading = ringAfterBurst(false);
+
+      logMessage("frozen " + juce::String(frozen.second / frozen.first) + ", fading " + juce::String(fading.second / fading.first));
+      expect(frozen.first > 0.01f, "the frozen loop is audible");
+      expect(frozen.second > 0.95f * frozen.first,
+             "frozen loop kept " + juce::String(frozen.second / frozen.first));
+      expect(fading.second < 0.05f * fading.first,
+             "unfrozen loop faded to " + juce::String(fading.second / fading.first));
+    }
+
+    beginTest("a cleared tape drops its old sound and starts again at the new settings");
+    {
+      auto tailAfter = [&](bool clear) {
+        dusty::TapeMemory tape;
+        tape.prepare(sampleRate, 2);
+
+        dusty::TapeMemory::Settings settings;
+        settings.loopSeconds = 0.2;
+        settings.mix = 1.0f;
+        settings.age = 0.0f;
+        settings.wobble = 0.0f;
+
+        run(tape, noise((size_t)(1.0 * sampleRate), 0.3f, 5), settings);
+
+        if (clear)
+          tape.requestClear();
+
+        // the new preset: another loop length, nothing playing
+        settings.loopSeconds = 0.5;
+        const auto tail = run(tape, std::vector<float>((size_t)(2.0 * sampleRate), 0.0f), settings);
+
+        bool finite = true;
+        float biggestStep = 0.0f;
+
+        for (size_t i = 1; i < tail.size(); ++i) {
+          finite = finite && std::isfinite(tail[i]);
+          biggestStep = juce::jmax(biggestStep, std::abs(tail[i] - tail[i - 1]));
+        }
+
+        expect(finite);
+        return std::make_pair(rms(tail, (size_t)(0.1 * sampleRate), tail.size()), biggestStep);
+      };
+
+      const auto kept = tailAfter(false);
+      const auto cleared = tailAfter(true);
+
+      expect(kept.first > 0.01f, "without a clear the old loop plays on");
+      expect(cleared.first < 1.0e-4f, "the cleared tape is silent: " + juce::String(cleared.first));
+      expect(cleared.second < 0.1f, "the clear does not click: " + juce::String(cleared.second));
+    }
+
+    beginTest("loud sound, full wobble and loop changes stay finite and bounded");
+    {
+      dusty::TapeMemory tape;
+      tape.prepare(sampleRate, 2);
+
+      dusty::TapeMemory::Settings settings;
+      settings.mix = 1.0f;
+      settings.age = 0.0f;
+      settings.wobble = 1.0f;
+
+      float peak = 0.0f;
+      bool finite = true;
+
+      for (int round = 0; round < 8; ++round) {
+        settings.loopSeconds = round % 2 == 0 ? 0.25 : 3.0;
+        settings.freeze = round == 5;
+
+        for (const float sample : run(tape, noise(48000, 1.0f, round), settings)) {
+          finite = finite && std::isfinite(sample);
+          peak = juce::jmax(peak, std::abs(sample));
+        }
+      }
+
+      expect(finite, "output is finite");
+      expect(peak < 3.0f, "peak " + juce::String(peak));
+    }
+
+    beginTest("a mono host buffer works");
+    {
+      dusty::TapeMemory tape;
+      tape.prepare(sampleRate, 2);
+      juce::AudioBuffer<float> buffer(1, 512);
+      buffer.clear();
+      dusty::TapeMemory::Settings settings;
+      settings.mix = 1.0f;
+      tape.process(buffer, settings);
+      expect(std::isfinite(buffer.getSample(0, 0)));
+    }
+  }
+};
+
 EngineTests engineTests;
+TapeMemoryTests tapeMemoryTests;
 MixModulatorTests mixModulatorTests;
 OvertoneTests overtoneTests;
 VoiceTests voiceTests;

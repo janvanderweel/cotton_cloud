@@ -61,6 +61,11 @@ DustySynthAudioProcessor::DustySynthAudioProcessor()
   glideParameter = find("GLIDE");
   driveParameter = find("DRIVE");
   tidePitchParameter = find("TIDE_PITCH");
+  tapeMixParameter = find("TAPE_MIX");
+  tapeLoopParameter = find("TAPE_LOOP");
+  tapeAgeParameter = find("TAPE_AGE");
+  tapeWobbleParameter = find("TAPE_WOBBLE");
+  tapeFreezeParameter = find("TAPE_FREEZE");
 }
 
 DustySynthAudioProcessor::LayerParameters
@@ -149,8 +154,10 @@ bool DustySynthAudioProcessor::isMidiEffect() const {
 }
 
 double DustySynthAudioProcessor::getTailLengthSeconds() const {
-  // longest release in the parameter layout, so hosts keep the tail
-  return (double)dusty::maxEnvelopeSeconds;
+  // longest release in the parameter layout, so hosts keep the tail; the tape
+  // adds its own when it is in use
+  return (double)dusty::maxEnvelopeSeconds +
+         (tapeMixParameter->load() > 0.0f ? dusty::maxTapeLoopSeconds : 0.0);
 }
 
 int DustySynthAudioProcessor::getNumPrograms() { return 1; }
@@ -168,6 +175,8 @@ void DustySynthAudioProcessor::prepareToPlay(double sampleRate,
                                              int samplesPerBlock) {
   synth.setCurrentPlaybackSampleRate(sampleRate);
   mixModulator.prepare(sampleRate);
+  tape.prepare(sampleRate, 2);
+  lastPresetLoad = presetManager.getLoadCount();
   driveSmoothed.reset(sampleRate, 0.02);
   driveSmoothed.setCurrentAndTargetValue(driveParameter->load());
   liveMix.store(0.5f, std::memory_order_relaxed);
@@ -298,6 +307,24 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   synth.renderNextBlock(buffer, midiMessages, 0, buffer.getNumSamples());
 
   applyDrive(buffer);
+
+  // a new preset starts with an empty tape: the old loop would otherwise play
+  // on under the new sound, and a new loop length would bend it
+  if (const int loads = presetManager.getLoadCount(); loads != lastPresetLoad) {
+    lastPresetLoad = loads;
+    tape.requestClear();
+  }
+
+  // the tape is the last stage, so it ages the sound as it leaves the drive
+  dusty::TapeMemory::Settings tapeSettings;
+  const int loopIndex = juce::jlimit(0, 5, juce::roundToInt(tapeLoopParameter->load()));
+  tapeSettings.loopSeconds = dusty::tapeLoopBeats[loopIndex] * 60.0 /
+                             juce::jmax(1.0, bpm);
+  tapeSettings.age = tapeAgeParameter->load();
+  tapeSettings.wobble = tapeWobbleParameter->load();
+  tapeSettings.mix = tapeMixParameter->load();
+  tapeSettings.freeze = tapeFreezeParameter->load() > 0.5f;
+  tape.process(buffer, tapeSettings);
 }
 
 void DustySynthAudioProcessor::applyDrive(juce::AudioBuffer<float> &buffer) {

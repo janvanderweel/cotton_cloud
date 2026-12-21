@@ -16,6 +16,7 @@
 #include "PresetManager.h"
 #include "SynthSound.h"
 #include "SynthVoice.h"
+#include "TapeMemory.h"
 #include <JuceHeader.h>
 
 #include <array>
@@ -65,6 +66,8 @@ public:
 private:
   DustySynthesiser synth;
   dusty::MixModulator mixModulator;
+  dusty::TapeMemory tape;
+  int lastPresetLoad = 0;
   std::atomic<float> liveMix{0.5f};
 
   /** Raw parameter values, looked up once so processBlock does no string
@@ -115,6 +118,11 @@ private:
   std::atomic<float> *glideParameter = nullptr;
   std::atomic<float> *driveParameter = nullptr;
   std::atomic<float> *tidePitchParameter = nullptr;
+  std::atomic<float> *tapeMixParameter = nullptr;
+  std::atomic<float> *tapeLoopParameter = nullptr;
+  std::atomic<float> *tapeAgeParameter = nullptr;
+  std::atomic<float> *tapeWobbleParameter = nullptr;
+  std::atomic<float> *tapeFreezeParameter = nullptr;
 
   juce::SmoothedValue<float> driveSmoothed;
 

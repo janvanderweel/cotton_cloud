@@ -1323,6 +1323,7 @@ void PresetManager::selectPreset(int index, bool shouldNotify) {
     applyValues(entry.values);
   }
 
+  ++loadCount;
   setCurrent(index);
 
   if (shouldNotify)

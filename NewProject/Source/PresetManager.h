@@ -17,6 +17,8 @@
 
 #include <JuceHeader.h>
 
+#include <atomic>
+
 #include <functional>
 #include <utility>
 #include <vector>
@@ -37,6 +39,11 @@ public:
   bool currentIsUserPreset() const;
 
   void selectPreset(int index, bool notify = true);
+
+  /** How many presets have been loaded, so the audio side can tell that the
+      sound was replaced (the tape memory empties itself then). Saving or
+      restoring a project does not count. */
+  int getLoadCount() const { return loadCount.load(); }
   void next();
   void previous();
 
@@ -86,6 +93,8 @@ private:
   std::vector<Entry> presets;
   int currentIndex = 0;
   juce::String currentName{"INIT"};
+
+  std::atomic<int> loadCount{0};
 
   juce::CriticalSection callbackLock;
   std::function<void()> onPresetChanged;
