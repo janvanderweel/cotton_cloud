@@ -241,6 +241,46 @@ public:
       expectWithinAbsoluteError(whole.endMix, frame.endMix, 1.0e-4f);
     }
 
+    beginTest("depth zero stops the mix and the tide from moving");
+    {
+      dusty::MixModulator modulator;
+      modulator.prepare(48000.0);
+
+      for (int i = 0; i < 20; ++i) {
+        const auto frame = modulator.advance(0.3f, 0.0f, dusty::RateSetting{}, 0.5f, 0.0f, 120.0, 4800);
+
+        for (const auto &f : {frame, frame.withPhaseOffset(0.37)}) {
+          expectWithinAbsoluteError(f.startMix, 0.3f, 1.0e-6f);
+          expectWithinAbsoluteError(f.endMix, 0.3f, 1.0e-6f);
+          expectEquals(f.startTide, 0.0f);
+          expectEquals(f.endTide, 0.0f);
+        }
+      }
+    }
+
+    beginTest("the tide fades out instead of stepping when depth drops to zero");
+    {
+      dusty::MixModulator modulator;
+      modulator.prepare(48000.0);
+      const dusty::RateSetting rate;
+      float full = 0.0f;
+
+      for (int i = 0; i < 10; ++i)
+        full = std::abs(modulator.advance(0.5f, 0.5f, rate, 0.0f, 0.0f, 120.0, 480).depthMultiplier);
+
+      expectWithinAbsoluteError(full, 1.0f, 1.0e-6f);
+
+      const float first = modulator.advance(0.5f, 0.0f, rate, 0.0f, 0.0f, 120.0, 480).depthMultiplier;
+      expect(first > 0.5f && first < 1.0f, "the gate should glide, not jump");
+
+      float last = first;
+
+      for (int i = 0; i < 100; ++i)
+        last = modulator.advance(0.5f, 0.0f, rate, 0.0f, 0.0f, 120.0, 480).depthMultiplier;
+
+      expect(last < 0.001f, "the tide should be gone after the fade");
+    }
+
     beginTest("voices start at different LFO offsets that stay in 0..1");
     {
       std::vector<float> offsets;
