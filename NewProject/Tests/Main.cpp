@@ -206,6 +206,44 @@ public:
       expectEquals(current[0].second, 1.0f);
     }
 
+    beginTest("an old preset list gets a filter envelope that follows its ADSR");
+    {
+      std::vector<std::pair<juce::String, float>> values{
+          {"ATTACK", 1.5f},   {"RELEASE", 3.0f}, {"CUTOFF", 900.0f},
+          {"DECAY_B", 0.7f}, {"FILTER_ATK_B", 0.02f}};
+      dusty::migrateLegacyFilterEnvelope(values);
+
+      auto get = [&](const juce::String &id) {
+        for (const auto &[key, value] : values)
+          if (key == id)
+            return value;
+        return -1.0f;
+      };
+
+      expectEquals(get("FILTER_ATK"), 1.5f);
+      expectEquals(get("FILTER_REL"), 3.0f);
+      expectEquals(get("CUTOFF"), 900.0f);
+
+      // layer B already sets a filter envelope, so it is left alone
+      expectEquals(get("FILTER_ATK_B"), 0.02f);
+      expectEquals(get("FILTER_DCY_B"), -1.0f);
+
+      // the same for a saved state
+      juce::ValueTree state("PARAMETERS");
+      juce::ValueTree attack("PARAM");
+      attack.setProperty("id", "ATTACK", nullptr);
+      attack.setProperty("value", 2.5f, nullptr);
+      state.appendChild(attack, nullptr);
+
+      dusty::migrateLegacyFilterEnvelope(state);
+      const auto filterAttack = state.getChildWithProperty("id", "FILTER_ATK");
+      expect(filterAttack.isValid());
+      expectEquals((float)(double)filterAttack.getProperty("value"), 2.5f);
+
+      dusty::migrateLegacyFilterEnvelope(state);
+      expectEquals(state.getNumChildren(), 2);
+    }
+
     beginTest("shape zero leaves the wave alone and any shape stays monotonic");
     {
       for (double p = 0.0; p < 1.0; p += 0.01)
@@ -942,6 +980,18 @@ public:
       expect(late > early * 1.3 && late < early * 1.8);
     }
 
+    beginTest("every parameter ID is registered once");
+    {
+      TestProcessor processor;
+      juce::StringArray ids;
+
+      for (auto *parameter : processor.getParameters())
+        if (auto *ranged = dynamic_cast<juce::RangedAudioParameter *>(parameter)) {
+          expect(!ids.contains(ranged->paramID), "duplicate " + ranged->paramID);
+          ids.add(ranged->paramID);
+        }
+    }
+
     beginTest("pan and tide pitch parameters exist and default to centre");
     {
       TestProcessor processor;
@@ -1047,6 +1097,10 @@ public:
     s.decay = get("DECAY");
     s.sustain = get("SUSTAIN");
     s.release = get("RELEASE");
+    s.filterAttack = get("FILTER_ATK");
+    s.filterDecay = get("FILTER_DCY");
+    s.filterSustain = get("FILTER_SUS");
+    s.filterRelease = get("FILTER_REL");
     s.cutoff = get("CUTOFF");
     s.resonance = get("RESONANCE");
     s.overtone = get("OVERTONE");
@@ -1103,12 +1157,9 @@ public:
         voice->setSyncEnabled(plainValue(apvts, "SYNC") > 0.5f);
       }
 
-      const int note = group == "GROUND" ? 36
-                       : (group == "NIGHTFALL" || group == "DREAMY" ||
-                          group == "DRIFT" || group == "GHOSTS" ||
-                          group == "SUNRISE" || group == "VOICES")
-                           ? 48
-                           : 60;
+      const int note = group == "BASS" ? 36
+                       : (group == "PADS" || group == "ATMOSPHERE") ? 48
+                                                                    : 60;
       const float attack = plainValue(apvts, "ATTACK");
       const float release = plainValue(apvts, "RELEASE");
       const int holdSamples = (int)(sampleRate * juce::jmax(1.5, 2.0 * attack));
@@ -1231,12 +1282,12 @@ public:
       directory.getChildFile("OLD RATE.xml").deleteFile();
     }
 
-    beginTest("the factory bank has 102 grouped, uniquely named presets");
+    beginTest("the factory bank has 31 grouped, uniquely named presets");
     {
       TestProcessor processor;
       PresetManager presets(processor.apvts);
-      expectEquals(presets.getNumFactoryPresets(), 102);
-      expectEquals(presets.getNumPresets(), 102);
+      expectEquals(presets.getNumFactoryPresets(), 31);
+      expectEquals(presets.getNumPresets(), 31);
       expectEquals(presets.getCurrentName(), juce::String("INIT"));
       expectEquals(presets.getName(0), juce::String("INIT"));
 
@@ -1283,6 +1334,13 @@ public:
                                 0.001f);
       expectEquals(plainValue(processor.apvts, "RATE_MODE"), 0.0f);
       expectEquals(plainValue(processor.apvts, "RATE_DIV"), 1.0f); // 4 BAR
+
+      // the filter envelope follows the amp ADSR in presets written before
+      // it had its own
+      expectEquals(plainValue(processor.apvts, "FILTER_ATK"),
+                   plainValue(processor.apvts, "ATTACK"));
+      expectEquals(plainValue(processor.apvts, "FILTER_REL_B"),
+                   plainValue(processor.apvts, "RELEASE_B"));
 
       presets.selectPreset(0); // INIT puts everything back to the defaults
       expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), 2000.0f,
@@ -1349,11 +1407,11 @@ public:
                                   -plainValue(apvts, "PAN_B"), 0.3f);
       }
 
-      expect(panned >= 25, "too few presets use stereo placement");
-      expect(tidePitch >= 10, "too few presets move layer B's pitch");
-      expect(synced >= 4, "too few presets use hard sync");
-      expect(moving >= 12, "too few presets crossfade the layers");
-      expect(rhythmic >= 5, "too few presets move in rhythm");
+      expect(panned >= 20, "too few presets use stereo placement");
+      expect(tidePitch >= 6, "too few presets move layer B's pitch");
+      expect(synced >= 3, "too few presets use hard sync");
+      expect(moving >= 8, "too few presets crossfade the layers");
+      expect(rhythmic >= 4, "too few presets move in rhythm");
     }
 
     beginTest("every factory preset loads and keeps its parameters in range");
@@ -1377,8 +1435,8 @@ public:
       TestProcessor processor;
       PresetManager presets(processor.apvts);
 
-      for (const char *name : {"SUBTERRANEAN", "FIFTH DRONE", "HOLLOW TONE",
-                               "SYNC HORIZON", "TIDAL BREATH"}) {
+      for (const char *name : {"VELVET NEBULA", "WEIGHTLESS", "TAPE GHOSTS",
+                               "FROZEN DRONE"}) {
         presets.selectPreset(indexOfPreset(presets, name));
         expect(plainValue(processor.apvts, "ATTACK") >= 2.0f ||
                    plainValue(processor.apvts, "ATTACK_B") >= 2.0f,
@@ -1388,7 +1446,7 @@ public:
       }
     }
 
-    beginTest("the factory bank is grouped by feeling and use");
+    beginTest("the factory bank is grouped by musical role");
     {
       TestProcessor processor;
       PresetManager presets(processor.apvts);
@@ -1399,54 +1457,133 @@ public:
         groups.addIfNotAlreadyThere(presets.getGroup(i));
 
       expectEquals(groups.joinIntoString(","),
-                   juce::String("SUNRISE,DREAMY,TENDER,STEADY,VOICES,DRIFT,GHOSTS,"
-                                "NIGHTFALL,HEARTBEAT,GROOVE,GROUND,SPOTLIGHT"));
+                   juce::String("PADS,KEYS & PLUCKS,BASS,LEADS,PULSE,ATMOSPHERE"));
+
+      // five presets in each group
+      for (const auto &group : groups) {
+        int count = 0;
+
+        for (int i = 1; i < presets.getNumFactoryPresets(); ++i)
+          count += presets.getGroup(i) == group;
+
+        expectEquals(count, 5, group);
+      }
 
       // the sound designer's picks sit where their use says
       auto groupOf = [&](const char *name) {
         return presets.getGroup(indexOfPreset(presets, name));
       };
 
-      expectEquals(groupOf("DUSTY BASS"), juce::String("GROUND"));
-      expectEquals(groupOf("VELVET NEBULA"), juce::String("DREAMY"));
-      expectEquals(groupOf("MINI LEAD"), juce::String("SPOTLIGHT"));
-      expectEquals(groupOf("HEARTBEAT"), juce::String("HEARTBEAT"));
+      expectEquals(groupOf("DUSTY BASS"), juce::String("BASS"));
+      expectEquals(groupOf("VELVET NEBULA"), juce::String("PADS"));
+      expectEquals(groupOf("MINI LEAD"), juce::String("LEADS"));
+      expectEquals(groupOf("TRIPLET RAIN"), juce::String("PULSE"));
     }
 
-    beginTest("the STEADY presets keep the mix still, and the tape is used with care");
+    beginTest("the tape is used with care");
     {
       TestProcessor processor;
       PresetManager presets(processor.apvts);
 
-      int steady = 0, withTape = 0;
+      int withTape = 0;
 
       for (int i = 0; i < presets.getNumFactoryPresets(); ++i) {
         presets.selectPreset(i);
 
-        if (presets.getGroup(i) == "STEADY") {
-          ++steady;
-          expectEquals(plainValue(processor.apvts, "MIX_DEPTH"), 0.0f);
-        }
-
         if (plainValue(processor.apvts, "TAPE_MIX") > 0.0f)
           ++withTape;
+
+        // a preset that loads frozen would hold an empty loop
+        expectEquals(plainValue(processor.apvts, "TAPE_FREEZE"), 0.0f,
+                     presets.getName(i));
       }
 
-      expect(steady >= 12, "STEADY has " + juce::String(steady));
-      expect(withTape >= 18, "only " + juce::String(withTape) + " presets use the tape");
+      expect(withTape >= 6 && withTape <= 10,
+             juce::String(withTape) + " presets use the tape");
 
       // the tape is left off the tight, rhythmic sounds
-      for (const char *name : {"INIT", "HEARTBEAT", "FUNK BASS", "ACID LINE", "CLAV FUNK"}) {
+      for (const char *name : {"INIT", "ACID LINE", "DUSTY BASS", "WOBBLE BASS",
+                               "TRIPLET RAIN", "WAH GUITAR"}) {
         presets.selectPreset(indexOfPreset(presets, name));
-        expectEquals(plainValue(processor.apvts, "TAPE_MIX"), 0.0f);
+        expectEquals(plainValue(processor.apvts, "TAPE_MIX"), 0.0f, name);
       }
 
       // the dub lead is the one lead with a tape echo, a quarter-note loop
       presets.selectPreset(indexOfPreset(presets, "DUB LEAD"));
-      expectEquals(presets.getGroup(indexOfPreset(presets, "DUB LEAD")), juce::String("SPOTLIGHT"));
+      expectEquals(presets.getGroup(indexOfPreset(presets, "DUB LEAD")), juce::String("LEADS"));
       expectEquals(plainValue(processor.apvts, "VOICE_MODE"), 1.0f);
       expectEquals(plainValue(processor.apvts, "TAPE_LOOP"), 1.0f);
       expect(plainValue(processor.apvts, "TAPE_MIX") > 0.0f);
+    }
+
+    beginTest("every feature of the engine is shown by at least one preset");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+      juce::StringArray shown;
+
+      for (int i = 1; i < presets.getNumFactoryPresets(); ++i) {
+        presets.selectPreset(i);
+        auto &apvts = processor.apvts;
+        auto get = [&apvts](const char *id) { return plainValue(apvts, id); };
+
+        for (const char *suffix : {"", "_B"}) {
+          auto layer = [&](const char *id) {
+            return get((juce::String(id) + suffix).toRawUTF8());
+          };
+
+          shown.addIfNotAlreadyThere(
+              "filter " + juce::String(juce::roundToInt(layer("FILTER_TYPE"))));
+
+          if (layer("FILTER_ENV") < 0.0f)
+            shown.addIfNotAlreadyThere("negative filter envelope");
+
+          // an independent filter envelope, doing something the amp one
+          // does not
+          if (layer("FILTER_ENV") != 0.0f &&
+              (std::abs(layer("FILTER_ATK") - layer("ATTACK")) > 0.05f ||
+               std::abs(layer("FILTER_SUS") - layer("SUSTAIN")) > 0.1f))
+            shown.addIfNotAlreadyThere("filter envelope");
+
+          if (layer("OVERTONE") > 0.0f)
+            shown.addIfNotAlreadyThere("overtones");
+
+          if (layer("NOISE") > 0.0f)
+            shown.addIfNotAlreadyThere("noise");
+        }
+
+        for (int wave : {juce::roundToInt(get("WAVE_A")),
+                         juce::roundToInt(get("WAVE_B"))})
+          shown.addIfNotAlreadyThere("wave " + juce::String(wave));
+
+        if (get("MIX_DEPTH") > 0.0f)
+          shown.addIfNotAlreadyThere(
+              "rate mode " + juce::String(juce::roundToInt(get("RATE_MODE"))));
+
+        const std::pair<const char *, const char *> switches[] = {
+            {"TIDE", "tide"},           {"TIDE_PITCH", "tide pitch"},
+            {"MIX_SPREAD", "spread"},   {"MIX_RANDOM", "random"},
+            {"MIX_SHAPE", "shape"},     {"SYNC", "sync"},
+            {"VOICE_MODE", "mono"},     {"GLIDE", "glide"},
+            {"DRIVE", "drive"},         {"FERMENT", "ferment"},
+            {"TAPE_MIX", "tape"}};
+
+        for (const auto &[id, feature] : switches)
+          if (get(id) != 0.0f)
+            shown.addIfNotAlreadyThere(feature);
+
+        if (get("RATE_FEEL") > 0.5f && get("MIX_DEPTH") > 0.0f)
+          shown.addIfNotAlreadyThere("feel");
+      }
+
+      for (const char *feature :
+           {"filter 0", "filter 1", "filter 2", "filter 3", "filter 4",
+            "negative filter envelope", "filter envelope", "overtones", "noise",
+            "wave 0", "wave 1", "wave 2", "wave 3", "wave 4", "wave 5", "wave 6",
+            "rate mode 0", "rate mode 1", "rate mode 2", "feel", "tide",
+            "tide pitch", "spread", "random", "shape", "sync", "mono", "glide",
+            "drive", "ferment", "tape"})
+        expect(shown.contains(feature), juce::String("no preset shows ") + feature);
     }
 
     beginTest("loading a preset is counted, saving one is not");
@@ -1527,8 +1664,8 @@ public:
       expectEquals(presets.getCurrentName(), juce::String("CUSTOM"));
       expectEquals(presets.getCurrentIndex(), -1);
 
-      presets.restoreFromStateName("fifth drone");
-      expectEquals(presets.getCurrentName(), juce::String("FIFTH DRONE"));
+      presets.restoreFromStateName("frozen drone");
+      expectEquals(presets.getCurrentName(), juce::String("FROZEN DRONE"));
     }
 
     beginTest("the change callback fires and can be cleared");

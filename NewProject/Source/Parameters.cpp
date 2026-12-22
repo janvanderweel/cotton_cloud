@@ -10,6 +10,8 @@
 #include "MixModulation.h"
 #include "TapeMemory.h"
 
+#include <algorithm>
+
 namespace dusty {
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
@@ -47,6 +49,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       "NOISE", "Noise", 0.0f, 1.0f, 0.0f));
 
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "FILTER_ATK", "Filter Attack", 0.01f, maxEnvelopeSeconds, 0.1f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "FILTER_DCY", "Filter Decay", 0.01f, maxEnvelopeSeconds, 0.1f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "FILTER_SUS", "Filter Sustain", 0.0f, 1.0f, 1.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "FILTER_REL", "Filter Release", 0.01f, maxEnvelopeSeconds, 0.4f));
+
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "ATTACK_B", "Attack B", 0.01f, maxEnvelopeSeconds, 0.1f));
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "DECAY_B", "Decay B", 0.01f, maxEnvelopeSeconds, 0.1f));
@@ -54,6 +65,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       "SUSTAIN_B", "Sustain B", 0.0f, 1.0f, 1.0f));
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "RELEASE_B", "Release B", 0.01f, maxEnvelopeSeconds, 0.4f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "FILTER_ATK_B", "Filter Attack B", 0.01f, maxEnvelopeSeconds, 0.1f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "FILTER_DCY_B", "Filter Decay B", 0.01f, maxEnvelopeSeconds, 0.1f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "FILTER_SUS_B", "Filter Sustain B", 0.0f, 1.0f, 1.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "FILTER_REL_B", "Filter Release B", 0.01f, maxEnvelopeSeconds, 0.4f));
 
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "CUTOFF_B", "Cutoff B", 20.0f, 20000.0f, 2000.0f));
@@ -179,6 +198,78 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       "FERMENT_TIME", "Ferment Time", fermentRange, defaultFermentSeconds));
 
   return {params.begin(), params.end()};
+}
+
+namespace {
+
+struct EnvelopeLink {
+  const char *amp;
+  const char *filter;
+};
+
+// the four stages of each layer's envelopes: amplitude ID, filter ID
+constexpr EnvelopeLink envelopeLinks[2][4] = {
+    {{"ATTACK", "FILTER_ATK"},
+     {"DECAY", "FILTER_DCY"},
+     {"SUSTAIN", "FILTER_SUS"},
+     {"RELEASE", "FILTER_REL"}},
+    {{"ATTACK_B", "FILTER_ATK_B"},
+     {"DECAY_B", "FILTER_DCY_B"},
+     {"SUSTAIN_B", "FILTER_SUS_B"},
+     {"RELEASE_B", "FILTER_REL_B"}}};
+
+} // namespace
+
+void migrateLegacyFilterEnvelope(
+    std::vector<std::pair<juce::String, float>> &values) {
+  const auto find = [&values](const char *id) {
+    return std::find_if(values.begin(), values.end(),
+                        [id](const auto &entry) { return entry.first == id; });
+  };
+
+  for (const auto &layer : envelopeLinks) {
+    const bool hasFilterEnvelope =
+        std::any_of(std::begin(layer), std::end(layer),
+                    [&find, &values](const EnvelopeLink &link) {
+                      return find(link.filter) != values.end();
+                    });
+
+    if (hasFilterEnvelope)
+      continue;
+
+    for (const auto &link : layer) {
+      const auto amp = find(link.amp);
+
+      if (amp != values.end())
+        values.emplace_back(link.filter, amp->second);
+    }
+  }
+}
+
+void migrateLegacyFilterEnvelope(juce::ValueTree &state) {
+  for (const auto &layer : envelopeLinks) {
+    bool hasFilterEnvelope = false;
+
+    for (const auto &link : layer)
+      hasFilterEnvelope =
+          hasFilterEnvelope ||
+          state.getChildWithProperty("id", link.filter).isValid();
+
+    if (hasFilterEnvelope)
+      continue;
+
+    for (const auto &link : layer) {
+      const auto amp = state.getChildWithProperty("id", link.amp);
+
+      if (!amp.isValid())
+        continue;
+
+      juce::ValueTree param("PARAM");
+      param.setProperty("id", link.filter, nullptr);
+      param.setProperty("value", amp.getProperty("value"), nullptr);
+      state.appendChild(param, nullptr);
+    }
+  }
 }
 
 } // namespace dusty

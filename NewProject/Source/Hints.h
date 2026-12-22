@@ -51,6 +51,14 @@ inline juce::String hintFor(juce::String id) {
                   "key."},
 
       // filter
+      {"FILTER_ATK", "How long the filter takes to open after you press a "
+                     "key. Short is a sharp pluck, long is a slow sweep."},
+      {"FILTER_DCY", "How long the filter takes to fall from its peak down to "
+                     "the sustain level."},
+      {"FILTER_SUS", "Where the filter rests for as long as you keep the key "
+                     "down."},
+      {"FILTER_REL", "How long the filter keeps moving after you let go of "
+                     "the key."},
       {"FILTER_TYPE", "How the filter cuts. LP lets the lows through (warm), "
                       "HP lets the highs through (thin), BP keeps a band, "
                       "NOTCH removes one."},
@@ -175,8 +183,8 @@ inline int flowStagesFor(juce::String id) {
   if (id.startsWith("OVERTONE") || id == "NOISE")
     return flowTexture;
 
-  if (id == "FILTER_TYPE" || id == "CUTOFF" || id == "RESONANCE" ||
-      id == "FILTER_ENV" || id == "KEY_TRACK" || id == "VEL_FILTER")
+  if (id.startsWith("FILTER_") || id == "CUTOFF" || id == "RESONANCE" ||
+      id == "KEY_TRACK" || id == "VEL_FILTER")
     return flowFilter;
 
   if (id == "ATTACK" || id == "DECAY" || id == "SUSTAIN" ||

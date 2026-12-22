@@ -85,6 +85,10 @@ DustySynthAudioProcessor::findLayerParameters(const juce::String &suffix,
   p.decay = find("DECAY");
   p.sustain = find("SUSTAIN");
   p.release = find("RELEASE");
+  p.filterAttack = find("FILTER_ATK");
+  p.filterDecay = find("FILTER_DCY");
+  p.filterSustain = find("FILTER_SUS");
+  p.filterRelease = find("FILTER_REL");
   p.cutoff = find("CUTOFF");
   p.resonance = find("RESONANCE");
   p.overtone = find("OVERTONE");
@@ -109,6 +113,10 @@ DustySynthAudioProcessor::readLayerSettings(const LayerParameters &p) {
   s.decay = p.decay->load();
   s.sustain = p.sustain->load();
   s.release = p.release->load();
+  s.filterAttack = p.filterAttack->load();
+  s.filterDecay = p.filterDecay->load();
+  s.filterSustain = p.filterSustain->load();
+  s.filterRelease = p.filterRelease->load();
   s.cutoff = p.cutoff->load();
   s.resonance = p.resonance->load();
   s.overtone = p.overtone->load();
@@ -410,6 +418,7 @@ void DustySynthAudioProcessor::setStateInformation(const void *data,
       tree.removeChild(mappings, nullptr);
 
       migrateLegacyRate(tree);
+      dusty::migrateLegacyFilterEnvelope(tree);
 
       apvts.replaceState(tree);
       presetManager.restoreFromStateName(

@@ -39,9 +39,12 @@ A few terms:
 The synth combines two independently adjustable layers, A and B. Each layer has
 a sine, triangle, saw, square, shark-tooth, wide pulse (1:3), or narrow pulse
 (1:4) oscillator, with coarse and fine tuning; an ADSR amplitude envelope; and a
-resonant filter with an envelope amount (positive or negative) and key
-tracking. Each layer's filter type is chosen separately: low-pass 24 dB (the
-default) or 12 dB, band-pass, high-pass or notch. The filter envelope follows the layer's ADSR. Blend the layers with the Mix control.
+resonant filter with its own ADSR, an envelope amount (positive or negative)
+and key tracking. Each layer's filter type is chosen separately: low-pass 24 dB
+(the default) or 12 dB, band-pass, high-pass or notch. The AMP / FILT switch
+above each layer's envelope picks which of the two envelopes its sliders edit;
+a dot on FILT means the filter envelope differs from the amp one. Blend the
+layers with the Mix control.
 
 Each layer also has a texture section that adds harmonics above its oscillator
 and a touch of filtered pink noise. Shape the harmonics with controls for
@@ -119,30 +122,60 @@ compact and its behaviour easy to predict.
   run at once from the same LFO, and any of them can be set to zero.
 - **Velocity, two destinations.** One control sets how much velocity affects
   note level, another how much it affects filter brightness.
-- **Envelopes.** Each layer has one ADSR that shapes both its amplitude and its
-  filter, scaled by the filter envelope amount (positive or negative). This is
-  deliberate: a separate filter envelope would add a second set of controls per
-  layer. Because the two layers have their own envelopes, one can sweep slowly
-  while the other stays short.
+- **Envelopes.** Each layer has two ADSRs: one for its amplitude and one for
+  its filter, scaled by the filter envelope amount (positive or negative). The
+  two share one set of sliders behind the AMP / FILT switch. A note can hold
+  while its filter plucks shut, or start at full level and brighten slowly.
+  Presets and projects from before the filter had its own envelope load with
+  the filter envelope set to the amp one, so they sound as they did.
 - **Not included:** envelope-to-pitch, a modulation matrix, and LFO retrigger.
   The LFO is free-running and never restarts on a note, so textures keep
   moving.
 
 ## Presets
 
-The factory bank includes 102 presets (INIT plus 101 in twelve groups), named by feeling and
-use: Sunrise (bright, hopeful), Dreamy (soft pads), Tender (intimate keys and
-plucks), Steady (the A/B mix stays still; the life comes from envelopes, filters and tape), Voices (choirs and vowels), Drift (slow ambience), Ghosts (eerie and
-lo-fi), Nightfall (dark and heavy), Heartbeat (rhythmic motion), Groove (punchy
-chords), Ground (basses) and Spotlight (leads). The Heartbeat group is built
-around the two layers: tempo-synced crossfades that pan between channels,
-hard-sync sweeps driven by the Tide pitch control, and wobbling or gated
-timbres that follow the host tempo. About twenty presets use the tape memory,
-chosen for slow or sparse sounds; the basses and rhythmic presets leave it off,
-and the Dub Lead in Spotlight shows a quarter-note tape echo. Many presets place the layers left and right, so the crossfade also
-moves the sound across the stereo field. Save and recall your own presets
-from the synth; user presets are stored in the user's application support
-folder.
+The factory bank has 31 presets: INIT plus five in each of six groups, sorted
+by the part they play in a track. Every preset is built to be played as it is,
+and each one shows one feature of the engine clearly.
+
+| Group | Preset | Shows |
+|---|---|---|
+| Pads | Velvet Nebula | the A/B crossfade and TIDE |
+| | Wool Strings | LP12 strings, SPREAD across a chord |
+| | Halo Choir | high-pass filter and noise air |
+| | Vowel Drift | band-pass formants moving with TIDE |
+| | Slow Open | a fast amp, a slow filter envelope: the brightness swells in |
+| Keys & Plucks | Warm Keys | velocity response |
+| | Tonewheel | the overtone count as drawbars |
+| | Glass Bell | the odd/even overtone balance |
+| | Wood Pluck | band-pass pluck |
+| | Pluck Sweep | the note holds while the filter envelope plucks |
+| Bass | Dusty Bass | overtones on a round bass |
+| | Acid Line | mono, glide, a filter envelope that snaps shut |
+| | Wobble Bass | shark-tooth wave, dotted-eighth LFO |
+| | Sync Growl | hard sync swept by TIDE PITCH |
+| | Cotton Sub | a clean sub |
+| Leads | Mini Lead | drive and glide |
+| | Sync Lead | hard sync |
+| | Reed Lead | pulse widths |
+| | Dream Lead | TIDE PITCH on a soft lead |
+| | Dub Lead | a quarter-note tape echo |
+| Pulse | Triplet Rain | triplet feel |
+| | Breathing Gate | a square-ish SHAPE as a gate |
+| | Sync Sweep | a tempo-synced sync sweep |
+| | Wah Guitar | velocity to the filter |
+| | Five Over Four | RATIO: five crossfades per bar against four beats |
+| Atmosphere | Tape Ghosts | FERMENT and tape |
+| | Attic Dust | free-Hz rate (TIME), notch filter |
+| | Weightless | RATIO rate, tape |
+| | Static Rain | a negative filter envelope |
+| | Frozen Drone | made for FREEZE: play a chord, freeze it, play over it |
+
+The tape is used where it is part of the sound (pads, atmospheres, the Dub
+Lead) and left off the basses and rhythmic presets. No preset loads frozen,
+because the loop is emptied on every preset change. Save and recall your own
+presets from the synth; user presets are stored in the user's application
+support folder.
 
 ## Building and testing
 

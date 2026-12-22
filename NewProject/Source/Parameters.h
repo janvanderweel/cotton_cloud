@@ -57,4 +57,12 @@ inline juce::StringArray filterTypeLabels() {
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
+/** Before the filter had its own envelope it followed the amplitude ADSR.
+    For a layer whose list or saved state has no filter envelope values,
+    these copy the layer's amplitude ADSR into them, so older presets and
+    projects keep their sound. A layer that sets any of them is left alone. */
+void migrateLegacyFilterEnvelope(
+    std::vector<std::pair<juce::String, float>> &values);
+void migrateLegacyFilterEnvelope(juce::ValueTree &state);
+
 } // namespace dusty

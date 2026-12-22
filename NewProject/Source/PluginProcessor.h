@@ -78,6 +78,10 @@ private:
     std::atomic<float> *decay = nullptr;
     std::atomic<float> *sustain = nullptr;
     std::atomic<float> *release = nullptr;
+    std::atomic<float> *filterAttack = nullptr;
+    std::atomic<float> *filterDecay = nullptr;
+    std::atomic<float> *filterSustain = nullptr;
+    std::atomic<float> *filterRelease = nullptr;
     std::atomic<float> *cutoff = nullptr;
     std::atomic<float> *resonance = nullptr;
     std::atomic<float> *overtone = nullptr;

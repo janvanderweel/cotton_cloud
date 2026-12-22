@@ -98,21 +98,31 @@ WaveSelector::WaveSelector(juce::RangedAudioParameter &parameter,
                            juce::StringArray labelsToUse, Style styleToUse,
                            Layout layoutToUse)
     : labels(std::move(labelsToUse)), style(styleToUse), layout(layoutToUse),
-      attachment(parameter, [this](float newValue) {
-        const int newIndex =
-            juce::jlimit(0, labels.size() - 1, juce::roundToInt(newValue));
-
-        if (newIndex == selected)
-          return;
-
-        selected = newIndex;
-        repaint();
-
-        if (onSelectionChanged)
-          onSelectionChanged(selected);
-      }) {
+      attachment(std::make_unique<juce::ParameterAttachment>(
+          parameter, [this](float newValue) {
+            setSelected(juce::roundToInt(newValue));
+          })) {
   setMouseCursor(juce::MouseCursor::PointingHandCursor);
-  attachment.sendInitialUpdate();
+  attachment->sendInitialUpdate();
+}
+
+WaveSelector::WaveSelector(juce::StringArray labelsToUse, Layout layoutToUse)
+    : labels(std::move(labelsToUse)), style(Style::labels),
+      layout(layoutToUse) {
+  setMouseCursor(juce::MouseCursor::PointingHandCursor);
+}
+
+void WaveSelector::setSelected(int newIndex) {
+  newIndex = juce::jlimit(0, labels.size() - 1, newIndex);
+
+  if (newIndex == selected)
+    return;
+
+  selected = newIndex;
+  repaint();
+
+  if (onSelectionChanged)
+    onSelectionChanged(selected);
 }
 
 void WaveSelector::paint(juce::Graphics &g) {
@@ -174,7 +184,21 @@ void WaveSelector::paint(juce::Graphics &g) {
     dusty::LookAndFeel::drawTracked(
         g, labels[i], font, textColour, segment.toNearestInt().reduced(2, 0),
         juce::Justification::centred, tracking);
+
+    if (i == markedIndex) {
+      g.setColour(accent);
+      g.fillEllipse(segment.getRight() - 6.0f, segment.getY() + 3.0f, 3.0f,
+                    3.0f);
+    }
   }
+}
+
+void WaveSelector::setMarkedIndex(int index) {
+  if (index == markedIndex)
+    return;
+
+  markedIndex = index;
+  repaint();
 }
 
 void WaveSelector::mouseDown(const juce::MouseEvent &event) {
@@ -190,7 +214,10 @@ void WaveSelector::mouseDown(const juce::MouseEvent &event) {
 
   const bool wasSelected = (index == selected);
 
-  attachment.setValueAsCompleteGesture((float)index);
+  if (attachment != nullptr)
+    attachment->setValueAsCompleteGesture((float)index);
+  else
+    setSelected(index);
 
   if (wasSelected && onSelectionChanged)
     onSelectionChanged(index);
