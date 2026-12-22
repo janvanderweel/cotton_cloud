@@ -180,6 +180,10 @@ struct LayerSettings {
   float decay = 0.1f;
   float sustain = 1.0f;
   float release = 0.4f;
+  float filterAttack = 0.1f;    // filter envelope
+  float filterDecay = 0.1f;
+  float filterSustain = 1.0f;
+  float filterRelease = 0.4f;
   float cutoff = 2000.0f;
   float resonance = 0.1f;
   int filterType = dusty::filterLowPass24;
@@ -270,9 +274,10 @@ private:
     int ladderMode = (int)juce::dsp::LadderFilterMode::LPF24;
     int pendingLadderMode = -1;
     float duck = 1.0f;
-    juce::ADSR adsr;
-    juce::ADSR filterAdsr; // same shape as adsr, drives the cutoff sweep
-    juce::ADSR::Parameters adsrParams;
+    juce::ADSR adsr;                         // amplitude envelope
+    juce::ADSR filterAdsr;                   // filter envelope
+    juce::ADSR::Parameters adsrParams;       // amplitude envelope settings
+    juce::ADSR::Parameters filterAdsrParams; // filter envelope settings
     int waveform = DustyOscillator::saw;
     float cutoff = 2000.0f;
     float resonance = 0.1f;

@@ -563,8 +563,9 @@ void SynthVoice::prepareToPlay(double newSampleRate, int samplesPerBlock,
     layer.adsr.setSampleRate(newSampleRate);
     layer.filterAdsr.setSampleRate(newSampleRate);
     layer.adsrParams = {0.1f, 0.1f, 1.0f, 0.4f};
+    layer.filterAdsrParams = {0.1f, 0.1f, 1.0f, 0.4f};
     layer.adsr.setParameters(layer.adsrParams);
-    layer.filterAdsr.setParameters(layer.adsrParams);
+    layer.filterAdsr.setParameters(layer.filterAdsrParams);
   }
 
   maxBlockSize = juce::jmax(1, samplesPerBlock);
@@ -920,7 +921,16 @@ void SynthVoice::updateLayer(int layerIndex, const LayerSettings &settings) {
     layer.adsrParams.sustain = settings.sustain;
     layer.adsrParams.release = settings.release;
     layer.adsr.setParameters(layer.adsrParams);
-    layer.filterAdsr.setParameters(layer.adsrParams);
+  }
+  if (parametersDiffer(layer.filterAdsrParams.attack, settings.filterAttack) ||
+      parametersDiffer(layer.filterAdsrParams.decay, settings.filterDecay) ||
+      parametersDiffer(layer.filterAdsrParams.sustain, settings.filterSustain) ||
+      parametersDiffer(layer.filterAdsrParams.release, settings.filterRelease)) {
+    layer.filterAdsrParams.attack = settings.filterAttack;
+    layer.filterAdsrParams.decay = settings.filterDecay;
+    layer.filterAdsrParams.sustain = settings.filterSustain;
+    layer.filterAdsrParams.release = settings.filterRelease;
+    layer.filterAdsr.setParameters(layer.filterAdsrParams);
   }
 
   if (parametersDiffer(layer.resonance, settings.resonance)) {

@@ -24,6 +24,11 @@ public:
   WaveSelector(juce::RangedAudioParameter &parameter,
                juce::StringArray labelsToUse, Style styleToUse = Style::labels,
                Layout layoutToUse = Layout::horizontal);
+
+  /** A selector that is not tied to a parameter: it only holds the choice,
+      for a view switch. */
+  explicit WaveSelector(juce::StringArray labelsToUse,
+                        Layout layoutToUse = Layout::horizontal);
   ~WaveSelector() override = default;
 
   void paint(juce::Graphics &) override;
@@ -36,18 +41,24 @@ public:
 
   std::function<void(int)> onSelectionChanged;
 
+  /** Puts a small dot on one option (or on none, with -1), to flag that it
+      holds something worth a look. */
+  void setMarkedIndex(int index);
+
   /** Called on a right click (or control-click). */
   std::function<void()> onContextMenu;
 
 private:
   int indexAt(juce::Point<int> position) const;
+  void setSelected(int newIndex);
 
   juce::StringArray labels;
   Style style;
   Layout layout;
-  juce::ParameterAttachment attachment;
+  std::unique_ptr<juce::ParameterAttachment> attachment;
   int selected = 0;
   int hovered = -1;
+  int markedIndex = -1;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WaveSelector)
 };

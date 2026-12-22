@@ -133,7 +133,7 @@ private:
   void paintPresetBar(juce::Graphics &);
 
   static constexpr int numLayers = 2;
-  static constexpr int knobsPerLayer = 16;
+  static constexpr int knobsPerLayer = 20;
   static constexpr int numKnobs = numLayers * knobsPerLayer;
   static constexpr int mixIndex = numKnobs;
   static constexpr int modDepthIndex = numKnobs + 1;
@@ -146,6 +146,11 @@ private:
   void setActiveControl(int index);
   void setActiveWave(int layer);
   void updateChannelEmphasis();
+  // the envelope panel shows the amp or the filter envelope, per layer
+  bool showsFilterEnvelope(int layer) const;
+  bool isShown(int knobIndex) const;
+  void updateEnvelopeView(int layer);
+  void updateEnvelopeMarker(int layer);
   int activeLayerIndex() const;
   void capturePresetBaseline();
   void updateEditedState();
@@ -188,6 +193,10 @@ private:
 
   // the filter type sits on the filter caption row of each channel
   std::array<std::unique_ptr<WaveSelector>, numLayers> filterTypeSelectors;
+
+  // AMP | FILT: which envelope the sliders under the curve are editing
+  std::array<std::unique_ptr<WaveSelector>, numLayers> envViewSelectors;
+  std::array<juce::Rectangle<int>, numLayers> envViewRects;
 
   DustyKnob mixSlider;
   std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>

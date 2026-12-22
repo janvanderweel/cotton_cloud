@@ -17,23 +17,35 @@
 namespace {
 
 constexpr int kNumLayers = 2;
-constexpr int kKnobsPerLayer = 16;
+constexpr int kKnobsPerLayer = 20;
+
+// Knob kinds 0-3 are the amplitude envelope and 16-19 the filter envelope.
+// Both sets share the same sliders area; the switch above it picks the set.
+constexpr int kFilterEnvFirst = 16;
+
+/** 0-3 (attack, decay, sustain, release) for an envelope slider, else -1. */
+constexpr int envelopeStage(int kind) {
+  return kind < 4 ? kind : kind >= kFilterEnvFirst ? kind - kFilterEnvFirst : -1;
+}
 
 using LAF = dusty::LookAndFeel;
 
 const char *const paramIds[kNumLayers][kKnobsPerLayer] = {
     {"ATTACK", "DECAY", "SUSTAIN", "RELEASE", "CUTOFF", "RESONANCE",
      "OVERTONE", "OVERTONE_BRIGHT", "OVERTONE_BALANCE", "OVERTONE_COUNT",
-     "NOISE", "TUNE", "FINE", "FILTER_ENV", "KEY_TRACK", "PAN"},
+     "NOISE", "TUNE", "FINE", "FILTER_ENV", "KEY_TRACK", "PAN",
+     "FILTER_ATK", "FILTER_DCY", "FILTER_SUS", "FILTER_REL"},
     {"ATTACK_B", "DECAY_B", "SUSTAIN_B", "RELEASE_B", "CUTOFF_B",
      "RESONANCE_B", "OVERTONE_B", "OVERTONE_BRIGHT_B", "OVERTONE_BALANCE_B",
      "OVERTONE_COUNT_B", "NOISE_B", "TUNE_B", "FINE_B", "FILTER_ENV_B",
-     "KEY_TRACK_B", "PAN_B"}};
+     "KEY_TRACK_B", "PAN_B", "FILTER_ATK_B", "FILTER_DCY_B", "FILTER_SUS_B",
+     "FILTER_REL_B"}};
 
 const juce::String knobNames[kKnobsPerLayer] = {
     "ATTACK",  "DECAY",  "SUSTAIN", "RELEASE", "CUTOFF", "RESONANCE",
     "AMOUNT",  "BRIGHT", "BALANCE", "COUNT",   "NOISE",
-    "TUNE",    "FINE",   "ENV",     "KEY",    "PAN"};
+    "TUNE",    "FINE",   "ENV",     "KEY",    "PAN",
+    "ATTACK",  "DECAY",  "SUSTAIN", "RELEASE"};
 
 const char *const modParamIds[] = {
     "MIX_DEPTH", "RATE_DIV", "MIX_RANDOM", "TIDE",      "VEL_AMP",
@@ -61,7 +73,8 @@ static_assert(std::size(modDefaults) == ModKnob::count,
 
 const double defaultValues[kKnobsPerLayer] = {0.1, 0.1, 1.0, 0.4, 2000.0,
                                               0.1, 0.0, 0.5, 0.5, 6.0,
-                                              0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+                                              0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                                              0.1, 0.1, 1.0, 0.4};
 
 juce::String formatPercent(double value) {
   return juce::String(juce::roundToInt(value * 100.0)) + " %";
@@ -111,6 +124,9 @@ juce::String formatMod(int i, double value) {
 }
 
 juce::String formatKnobValue(int kind, double value) {
+  if (kind >= kFilterEnvFirst)
+    kind -= kFilterEnvFirst; // the filter envelope reads like the amp one
+
   switch (kind) {
   case 0:
   case 1:
@@ -325,7 +341,9 @@ DustyEditorView::DustyEditorView(
 
       // A logarithmic travel makes the musically useful low end of the time
       // and cutoff ranges occupy a sensible part of the knob.
-      if (kind == 0 || kind == 1 || kind == 3)
+      const int stage = envelopeStage(kind);
+
+      if (stage == 0 || stage == 1 || stage == 3)
         applyVisualSkew(slider, 0.35);
       else if (kind == 4)
         applyVisualSkew(slider, 0.30);
@@ -357,7 +375,7 @@ DustyEditorView::DustyEditorView(
       };
       // the envelope is four vertical sliders, and the overtone count is a
       // bar of six cells; everything else stays a rotary
-      if (kind < 4) {
+      if (stage >= 0) {
         slider.setSliderStyle(juce::Slider::LinearVertical);
         slider.setSliderSnapsToMousePosition(false);
       } else if (kind == 9) {
@@ -373,8 +391,10 @@ DustyEditorView::DustyEditorView(
         repaint(knobRects[(size_t)index]);
         repaint(valueRects[(size_t)index]);
 
-        if (kind < 4)
+        if (envelopeStage(kind) >= 0) {
           repaint(envCurveRects[(size_t)layer]);
+          updateEnvelopeMarker(layer);
+        }
       };
     }
 
@@ -407,6 +427,14 @@ DustyEditorView::DustyEditorView(
     filterTypeSelectors[(size_t)layer] = std::make_unique<WaveSelector>(
         *filterTypeParameter, dusty::filterTypeLabels());
     addAndMakeVisible(*filterTypeSelectors[(size_t)layer]);
+
+    envViewSelectors[(size_t)layer] =
+        std::make_unique<WaveSelector>(juce::StringArray{"AMP", "FILT"});
+    envViewSelectors[(size_t)layer]->onSelectionChanged = [this, layer](int) {
+      updateEnvelopeView(layer);
+    };
+    addAndMakeVisible(*envViewSelectors[(size_t)layer]);
+    updateEnvelopeView(layer);
   }
 
   mixSlider.setSliderStyle(juce::Slider::LinearVertical);
@@ -755,18 +783,24 @@ void DustyEditorView::resized() {
     // envelope: the curve above four sliders
     const auto env = content(envColumn);
     envCaptionRects[(size_t)layer] = {env.getX(), rowY + 4, env.getWidth(), 12};
+    envViewRects[(size_t)layer] = {env.getRight() - 64, rowY + 3, 64, 14};
+    envViewSelectors[(size_t)layer]->setBounds(envViewRects[(size_t)layer]);
     envCurveRects[(size_t)layer] = {env.getX(), top, env.getWidth(), 50};
 
     const int sliderCell = env.getWidth() / 4;
 
     for (int slot = 0; slot < 4; ++slot) {
-      const auto index = (size_t)(layer * knobsPerLayer + slot);
       const int x = env.getX() + slot * sliderCell;
 
-      knobRects[index] = {x, top + 60, sliderCell, 118};
-      nameRects[index] = {x, top + 180, sliderCell, 14};
-      valueRects[index] = {};
-      knobs[index].setBounds(knobRects[index]);
+      // the amp and the filter sliders share one place
+      for (const int kind : {slot, kFilterEnvFirst + slot}) {
+        const auto index = (size_t)(layer * knobsPerLayer + kind);
+
+        knobRects[index] = {x, top + 60, sliderCell, 118};
+        nameRects[index] = {x, top + 180, sliderCell, 14};
+        valueRects[index] = {};
+        knobs[index].setBounds(knobRects[index]);
+      }
     }
 
     // filter: the type on top, the cutoff as the largest knob, then the
@@ -1196,7 +1230,8 @@ void DustyEditorView::paintChannel(juce::Graphics &g,
   };
 
   drawCaption(pitchCaptionRects[(size_t)layer], "OSC", SectionIcon::pitch);
-  drawCaption(envCaptionRects[(size_t)layer], "ENV", SectionIcon::envelope);
+  drawCaption(envCaptionRects[(size_t)layer], "ENV", SectionIcon::envelope,
+              envViewRects[(size_t)layer].getWidth() + 8);
   drawCaption(filterCaptionRects[(size_t)layer], "FILTER",
               SectionIcon::filter);
   drawCaption(textureCaptionRects[(size_t)layer], "TEXTURE",
@@ -1216,15 +1251,19 @@ void DustyEditorView::paintEnvelopeCurve(juce::Graphics &g,
   const auto accent = colour(palette::accent);
   const int active = activeLayerIndex();
   const bool isDim = active >= 0 && active != layer;
-  const bool editing = activeControl >= layer * knobsPerLayer &&
-                       activeControl < layer * knobsPerLayer + 4;
+  const int first =
+      layer * knobsPerLayer + (showsFilterEnvelope(layer) ? kFilterEnvFirst : 0);
+  const bool editing = activeControl >= first && activeControl < first + 4;
+
+  // the filter envelope is drawn in a wash of the accent colour
+  const bool filterView = showsFilterEnvelope(layer);
+  const auto tint = filterView ? accent : ink;
 
   const auto plate = envCurveRects[(size_t)layer].toFloat();
-  g.setColour(ink.withAlpha(0.05f));
+  g.setColour(tint.withAlpha(filterView ? 0.09f : 0.05f));
   g.fillRect(plate);
 
   const auto area = plate.reduced(4.0f, 6.0f);
-  const int first = layer * knobsPerLayer;
 
   // each stage takes a share of the width that follows its slider; the
   // sustain stage has a fixed length
@@ -1257,10 +1296,11 @@ void DustyEditorView::paintEnvelopeCurve(juce::Graphics &g,
 
   juce::Path fill(line);
   fill.closeSubPath();
-  g.setColour(ink.withAlpha(isDim ? 0.04f : 0.07f));
+  g.setColour(tint.withAlpha(isDim ? 0.04f : filterView ? 0.12f : 0.07f));
   g.fillPath(fill);
 
-  g.setColour(editing ? accent : ink.withAlpha(isDim ? 0.40f : 0.75f));
+  g.setColour(editing ? accent
+                      : tint.withAlpha(isDim ? 0.40f : filterView ? 0.85f : 0.75f));
   g.strokePath(line, juce::PathStrokeType(1.2f, juce::PathStrokeType::curved,
                                           juce::PathStrokeType::rounded));
 }
@@ -1291,15 +1331,19 @@ void DustyEditorView::paintKnobText(juce::Graphics &g,
   const bool isActive = index == activeControl;
 
   // the envelope sliders are too narrow for a name, so they carry A D S R
+  if (!isShown(index))
+    return;
+
   const int kind = index % knobsPerLayer;
-  const auto name = kind < 4 ? knobNames[(size_t)kind].substring(0, 1)
-                             : knobNames[(size_t)kind];
+  const bool isStage = envelopeStage(kind) >= 0;
+  const auto name = isStage ? knobNames[(size_t)kind].substring(0, 1)
+                            : knobNames[(size_t)kind];
 
   LAF::drawTracked(g, name, LAF::sans(9.0f),
                    isActive ? colour(palette::accent)
                             : ink.withAlpha(isDim ? 0.42f : 0.62f),
                    nameRects[(size_t)index], juce::Justification::centred,
-                   kind < 4 ? 0.0f : 1.6f);
+                   isStage ? 0.0f : 1.6f);
 
   if (valueRects[(size_t)index].isEmpty())
     return;
@@ -1531,6 +1575,47 @@ int DustyEditorView::activeLayerIndex() const {
   return -1;
 }
 
+bool DustyEditorView::showsFilterEnvelope(int layer) const {
+  const auto *selector = envViewSelectors[(size_t)layer].get();
+  return selector != nullptr && selector->getSelectedIndex() == 1;
+}
+
+bool DustyEditorView::isShown(int knobIndex) const {
+  const int kind = knobIndex % knobsPerLayer;
+
+  return envelopeStage(kind) < 0 ||
+         (kind >= kFilterEnvFirst) ==
+             showsFilterEnvelope(knobIndex / knobsPerLayer);
+}
+
+void DustyEditorView::updateEnvelopeView(int layer) {
+  for (int kind = 0; kind < knobsPerLayer; ++kind) {
+    const int index = layer * knobsPerLayer + kind;
+    knobs[(size_t)index].setVisible(isShown(index));
+  }
+
+  updateEnvelopeMarker(layer);
+  repaint(panelRects[(size_t)layer]);
+}
+
+void DustyEditorView::updateEnvelopeMarker(int layer) {
+  auto *selector = envViewSelectors[(size_t)layer].get();
+
+  if (selector == nullptr)
+    return;
+
+  // flag the filter side when its envelope is not simply the amp envelope
+  const int first = layer * knobsPerLayer;
+  bool differs = false;
+
+  for (int stage = 0; stage < 4; ++stage)
+    differs |= std::abs(knobs[(size_t)(first + stage)].getValue() -
+                        knobs[(size_t)(first + kFilterEnvFirst + stage)]
+                            .getValue()) > 1.0e-4;
+
+  selector->setMarkedIndex(differs ? 1 : -1);
+}
+
 void DustyEditorView::updateChannelEmphasis() {
   const int active = activeLayerIndex();
 
@@ -1750,6 +1835,8 @@ juce::String DustyEditorView::controlLabel(int index) const {
     group = "OUTPUT";
   else if (kind < 4)
     group = "ENVELOPE";
+  else if (kind >= kFilterEnvFirst)
+    group = "FILTER ENV";
   else if (kind < 6 || kind >= 13)
     group = "FILTER";
   else if (kind >= 11)
