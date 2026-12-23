@@ -416,7 +416,7 @@ public:
       sine.resonance = 0.0f;
       voice->updateLayer(0, sine);
       voice->updateLayer(1, sine);
-      voice->setMixRamp(0.0f, 0.0f); // layer A only
+      voice->setMixModulation(0.0f, 0.0f, 0.0f, 0.0, 0.0); // layer A only
     }
 
     /** Delivered at the start of the next render, in the order queued. */
@@ -690,7 +690,7 @@ public:
       for (int i = 0; i < synth.getNumVoices(); ++i)
         if (auto *v = dynamic_cast<SynthVoice *>(synth.getVoice(i))) {
           v->prepareToPlay(sampleRate, 256, 2);
-          v->setMixRamp(0.0f, 0.0f);
+          v->setMixModulation(0.0f, 0.0f, 0.0f, 0.0, 0.0);
           voice = v;
         }
 
@@ -884,7 +884,7 @@ public:
         rig.configure(DustyOscillator::saw, [](LayerSettings &) {});
         rig.configure(DustyOscillator::saw,
                       [](LayerSettings &s) { s.tune = 7; }, 2);
-        rig.voice->setMixRamp(1.0f, 1.0f); // hear layer B only
+        rig.voice->setMixModulation(1.0f, 0.0f, 0.0f, 0.0, 0.0); // hear layer B only
         rig.voice->setSyncEnabled(sync);
         rig.synth.noteOn(1, 43, 1.0f);
 
@@ -938,11 +938,70 @@ public:
                                 2.0 * centre[0] * centre[0], 0.002);
     }
 
+    beginTest("the main layer's filter envelope scales the blend depth");
+    {
+      // layer A sits left and layer B right, so the right channel carries B
+      // alone and its level follows the blend; one LFO cycle lasts the
+      // second that is rendered
+      auto windowSpread = [this](float filterSustain) {
+        Rig rig;
+        rig.configure(DustyOscillator::sine, [](LayerSettings &) {});
+
+        LayerSettings a;
+        a.waveform = DustyOscillator::sine;
+        a.attack = 0.01f;
+        a.release = 0.01f;
+        a.cutoff = 20000.0f;
+        a.resonance = 0.0f;
+        a.pan = -1.0f; // hard left
+        a.filterAttack = 0.001f;
+        a.filterDecay = 0.001f;
+        a.filterSustain = filterSustain;
+
+        LayerSettings b = a;
+        b.pan = 1.0f; // hard right
+
+        rig.voice->updateLayer(0, a);
+        rig.voice->updateLayer(1, b);
+        rig.voice->setMixModulation(0.5f, 0.5f, 0.0f, 0.0, 1.0);
+        rig.synth.noteOn(1, 57, 1.0f);
+
+        // one big block, so the single LFO cycle stretches over the whole
+        // second; the voice chunks it internally
+        juce::AudioBuffer<float> out(2, (int)sampleRate);
+        out.clear();
+        juce::MidiBuffer midi;
+        rig.synth.renderNextBlock(out, midi, 0, (int)sampleRate);
+
+        // the first tenth of a second lets the envelopes settle; four
+        // windows of the rest follow the LFO around its cycle
+        double highest = 0.0, lowest = 1.0;
+        for (int w = 0; w < 4; ++w) {
+          const double level =
+              (double)out.getRMSLevel(1, 4410 + w * 9922, 9922);
+          highest = juce::jmax(highest, level);
+          lowest = juce::jmin(lowest, level);
+        }
+
+        const double average =
+            (double)out.getRMSLevel(1, 4410, (int)sampleRate - 4410);
+        expect(average > 0.01, "layer B should still be audible");
+
+        return highest / juce::jmax(lowest, 1.0e-12);
+      };
+
+      // the envelope holds open: the blend swings the full depth
+      expect(windowSpread(1.0f) > 1.5);
+
+      // the envelope collapses: the blend settles at its centre
+      expect(windowSpread(0.0f) < 1.15);
+    }
+
     beginTest("the tide pitch offset moves layer B only");
     {
       auto crossings = [](float mix, float semitones) {
         Rig rig;
-        rig.voice->setMixRamp(mix, mix);
+        rig.voice->setMixModulation(mix, 0.0f, 0.0f, 0.0, 0.0);
         rig.voice->setPitchModRamp(semitones, semitones);
         rig.synth.noteOn(1, 57, 1.0f);
         const auto out = rig.render((int)sampleRate);
@@ -960,7 +1019,7 @@ public:
     beginTest("a rising tide pitch ramp sweeps layer B upwards");
     {
       Rig rig;
-      rig.voice->setMixRamp(1.0f, 1.0f);
+      rig.voice->setMixModulation(1.0f, 0.0f, 0.0f, 0.0, 0.0);
       rig.synth.noteOn(1, 57, 1.0f);
       juce::AudioBuffer<float> out(2, 256 * 100);
       out.clear();
@@ -1153,7 +1212,7 @@ public:
                                       plainValue(apvts, "VEL_FILTER"));
         voice->setFerment(plainValue(apvts, "FERMENT"),
                           plainValue(apvts, "FERMENT_TIME"));
-        voice->setMixRamp(mix, mix);
+        voice->setMixModulation(mix, 0.0f, 0.0f, 0.0, 0.0);
         voice->setSyncEnabled(plainValue(apvts, "SYNC") > 0.5f);
       }
 

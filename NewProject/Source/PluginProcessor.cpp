@@ -307,7 +307,8 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
       voice->updateLayer(1, voiceB);
       voice->setVelocitySensitivity(velocityAmp, velocityFilter);
       voice->setFerment(ferment, fermentTime);
-      voice->setMixRamp(frame.startMix, frame.endMix);
+      voice->setMixModulation(frame.centre, frame.depth, frame.shape,
+                              frame.startPhase, frame.endPhase);
       voice->setSyncEnabled(syncParameter->load() > 0.5f);
     }
   }

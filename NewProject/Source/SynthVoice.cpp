@@ -9,6 +9,7 @@
 */
 
 #include "SynthVoice.h"
+#include "MixModulation.h"
 
 #include <cmath>
 
@@ -579,6 +580,8 @@ void SynthVoice::prepareToPlay(double newSampleRate, int samplesPerBlock,
   layerBuffer.clear();
   postFilterOvertoneBuffer.clear();
   syncFraction.assign((size_t)maxBlockSize, -1.0f);
+  mainEnvCurve.assign((size_t)maxBlockSize, 1.0f);
+  mixCurve.assign((size_t)maxBlockSize, 0.5f);
 
   // room for the ferment's pitch waver, which delays by up to 5 ms
   for (auto &line : driftLines)
@@ -601,6 +604,12 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float> &outputBuffer,
   // so work in chunks that fit the preallocated buffers
   bool anyEnvelopeActive = false;
 
+  // where this block sits in the LFO cycle; the block may have crossed the
+  // wrap point, so the span is kept running forwards
+  double phaseSpan = mixEndPhase - mixStartPhase;
+  if (phaseSpan < 0.0)
+    phaseSpan += 1.0;
+
   for (int done = 0; done < numSamples; done += maxBlockSize) {
     const int chunk = juce::jmin(maxBlockSize, numSamples - done);
     const float startPosition = (float)done / (float)numSamples;
@@ -608,8 +617,8 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float> &outputBuffer,
 
     anyEnvelopeActive |= renderChunk(
         outputBuffer, startSample + done, chunk, numChannels,
-        juce::jmap(startPosition, mixStart, mixEnd),
-        juce::jmap(endPosition, mixStart, mixEnd),
+        mixStartPhase + phaseSpan * startPosition,
+        mixStartPhase + phaseSpan * endPosition,
         juce::jmap(startPosition, pitchModStart, pitchModEnd),
         juce::jmap(endPosition, pitchModStart, pitchModEnd));
   }
@@ -620,12 +629,19 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float> &outputBuffer,
 
 bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
                              int startSample, int numSamples, int numChannels,
-                             float startMix, float endMix, float startPitchMod,
-                             float endPitchMod) {
+                             double phaseStart, double phaseEnd,
+                             float startPitchMod, float endPitchMod) {
   synthBuffer.clear(0, numSamples);
   masterRendered = false;
 
   bool anyEnvelopeActive = false;
+
+  // the main layer's envelope is what scales the blend depth; once its note
+  // has gone, layer B's tail keeps breathing at the full depth
+  if (!layers[0].adsr.isActive()) {
+    std::fill(mainEnvCurve.begin(), mainEnvCurve.begin() + numSamples, 1.0f);
+    buildMixCurve(numSamples, phaseStart, phaseEnd);
+  }
 
   for (int layerIndex = 0; layerIndex < numLayers; ++layerIndex) {
     auto &layer = layers[(size_t)layerIndex];
@@ -704,13 +720,21 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
     for (int start = 0; start < numSamples; start += controlStep) {
       const int length = juce::jmin(controlStep, numSamples - start);
 
-      for (int i = 0; i < length; ++i)
+      for (int i = 0; i < length; ++i) {
         layer.filterEnvelope = layer.filterAdsr.getNextSample();
+
+        if (isMaster)
+          mainEnvCurve[(size_t)(start + i)] = layer.filterEnvelope;
+      }
 
       updateFilterCutoff(layer);
 
       processFilterStep(layer, start, length, numChannels);
     }
+
+    // with the main layer's envelope read, the blend curve is ready
+    if (isMaster)
+      buildMixCurve(numSamples, phaseStart, phaseEnd);
 
     for (int channel = 0; channel < numChannels; ++channel)
       layerBuffer.addFrom(
@@ -738,20 +762,29 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
 
     layer.currentLevelCompensation = compensationEnd;
 
-    const auto gainStart = (layerIndex == 0) ? 1.0f - startMix : startMix;
-    const auto gainEnd = (layerIndex == 0) ? 1.0f - endMix : endMix;
+    // the blend follows the LFO sample by sample, scaled by the main
+    // layer's filter envelope, and the pan ramps across the chunk
+    const float tStep =
+        numSamples > 1 ? 1.0f / (float)(numSamples - 1) : 0.0f;
 
-    // the pan moves smoothly from the last block's position to the new one
     for (int channel = 0; channel < numChannels; ++channel) {
       const size_t side = (size_t)juce::jmin(channel, 1);
       const bool stereoPan = numChannels == 2;
       const float panStart = stereoPan ? layer.panGains[side] : 1.0f;
       const float panEnd = stereoPan ? layer.targetPanGains[side] : 1.0f;
+      const float panDelta = panEnd - panStart;
 
-      synthBuffer.addFromWithRamp(channel, 0,
-                                  layerBuffer.getReadPointer(channel),
-                                  numSamples, gainStart * panStart,
-                                  gainEnd * panEnd);
+      const auto *src = layerBuffer.getReadPointer(channel);
+      auto *dst = synthBuffer.getWritePointer(channel);
+
+      for (int sample = 0; sample < numSamples; ++sample) {
+        const float t = (float)sample * tStep;
+        const float pan = panStart + panDelta * t;
+        const float blend = mixCurve[(size_t)sample];
+        const float gain = (layerIndex == 0) ? 1.0f - blend : blend;
+
+        dst[sample] += src[sample] * (gain * pan);
+      }
     }
 
     layer.panGains = layer.targetPanGains;
@@ -766,6 +799,34 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
   }
 
   return anyEnvelopeActive;
+}
+
+void SynthVoice::buildMixCurve(int numSamples, double phaseStart,
+                               double phaseEnd) {
+  if (numSamples <= 0)
+    return;
+
+  // the chunk may have crossed the cycle's wrap point; keep the span
+  // running forwards so the phase never goes backwards
+  double span = phaseEnd - phaseStart;
+  if (span < 0.0)
+    span += 1.0;
+
+  const float tStep =
+      numSamples > 1 ? 1.0f / (float)(numSamples - 1) : 0.0f;
+
+  for (int sample = 0; sample < numSamples; ++sample) {
+    const double phase = phaseStart + span * ((float)sample * tStep);
+    const float lfo =
+        dusty::MixModulator::Frame::lfoValue(phase, mixShape);
+
+    // DEPTH is only the ceiling: the main layer's filter envelope decides
+    // how much of it is applied right now, with no floor
+    const float depth = mixDepth * mainEnvCurve[(size_t)sample];
+
+    mixCurve[(size_t)sample] =
+        juce::jlimit(0.0f, 1.0f, mixCentre + depth * lfo);
+  }
 }
 
 void SynthVoice::applyFerment(int numSamples, int numChannels) {

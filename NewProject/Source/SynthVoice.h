@@ -252,9 +252,17 @@ public:
     fermentSeconds = juce::jmax(0.1f, seconds);
   }
 
-  void setMixRamp(float startMix, float endMix) {
-    mixStart = juce::jlimit(0.0f, 1.0f, startMix);
-    mixEnd = juce::jlimit(0.0f, 1.0f, endMix);
+  /** The blend LFO's ingredients. DEPTH is only the ceiling: the main
+      layer's filter envelope scales it sample by sample, so the drift is
+      strongest as the note opens and settles as the envelope closes. The
+      phases say where this block sits in the LFO cycle. */
+  void setMixModulation(float newCentre, float newDepth, float newShape,
+                        double startPhase, double endPhase) {
+    mixCentre = juce::jlimit(0.0f, 1.0f, newCentre);
+    mixDepth = juce::jlimit(0.0f, 1.0f, newDepth);
+    mixShape = juce::jlimit(-1.0f, 1.0f, newShape);
+    mixStartPhase = startPhase;
+    mixEndPhase = endPhase;
   }
 
 private:
@@ -308,11 +316,15 @@ private:
       its level crumbles into dips and dropouts, and its pitch wavers. */
   void applyFerment(int numSamples, int numChannels);
 
+  /** Fills mixCurve with the A/B blend for one chunk: the LFO swing at its
+      full depth, scaled by the main layer's filter envelope. */
+  void buildMixCurve(int numSamples, double phaseStart, double phaseEnd);
+
   /** Renders up to maxBlockSize samples. Returns true while any layer's
       envelope is still running. */
   bool renderChunk(juce::AudioBuffer<float> &outputBuffer, int startSample,
-                   int numSamples, int numChannels, float startMix,
-                   float endMix, float startPitchMod, float endPitchMod);
+                   int numSamples, int numChannels, double phaseStart,
+                   double phaseEnd, float startPitchMod, float endPitchMod);
 
   std::array<Layer, numLayers> layers;
 
@@ -325,6 +337,8 @@ private:
   bool syncEnabled = false;
   bool masterRendered = false;
   std::vector<float> syncFraction; // per sample of the chunk, -1 = no wrap
+  std::vector<float> mainEnvCurve; // the main layer's filter envelope
+  std::vector<float> mixCurve;     // the A/B blend, per sample of the chunk
   double sampleRate = 44100.0;
   double bendRatio = 1.0;
   float keyOffsetOctaves = 0.0f; // the note relative to middle C
@@ -334,8 +348,11 @@ private:
   double baseFrequency = 440.0;
 
   float lfoOffset = 0.0f;
-  float mixStart = 0.5f;
-  float mixEnd = 0.5f;
+  float mixCentre = 0.5f;
+  float mixDepth = 0.0f;
+  float mixShape = 0.0f;
+  double mixStartPhase = 0.0;
+  double mixEndPhase = 0.0;
   float pitchModStart = 0.0f;
   float pitchModEnd = 0.0f;
   float noteVelocity = 1.0f;
