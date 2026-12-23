@@ -84,8 +84,10 @@ inline juce::String hintFor(juce::String id) {
       // mix and the slow movement (the LFO)
       {"MIX", "Blends the two layers. The top is only A, the bottom is only "
               "B."},
-      {"MIX_DEPTH", "How far the slow movement swings the A/B fader. At zero "
-                    "nothing moves."},
+      {"MIX_DEPTH", "How far the slow movement may swing the A/B fader. The "
+                    "main layer's filter envelope scales it, so the drift "
+                    "is strongest as the note opens and settles as it "
+                    "closes. At zero nothing moves."},
       {"RATE_MODE", "How the speed of the movement is set. BEAT follows the "
                     "song tempo in note lengths, RATIO fits cycles into bars, "
                     "TIME is a free speed in Hz."},

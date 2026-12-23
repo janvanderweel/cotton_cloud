@@ -5,10 +5,11 @@
 
     A tempo-synced phase drives the A/B crossfade and a bipolar signal for
     complementary per-layer timbre movement. MIX is the crossfade centre;
-    DEPTH is its swing; the rate is a RateSetting (a beat division with a
-    feel, a cycles-per-bars ratio, or a free speed in Hz);
-    SHAPE bends the wave between spiky and square; RANDOM slowly drifts the
-    shared depth and rate.
+    DEPTH is its ceiling: each voice scales it down with its main layer's
+    filter envelope, so the drift follows the shape of the note. The rate
+    is a RateSetting (a beat division with a feel, a cycles-per-bars ratio,
+    or a free speed in Hz); SHAPE bends the wave between spiky and square;
+    RANDOM slowly drifts the shared depth and rate.
 
   ==============================================================================
 */
