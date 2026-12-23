@@ -41,6 +41,9 @@ inline juce::String hintFor(juce::String id) {
       {"PAN", "Places this layer left or right in the stereo picture."},
 
       // envelope
+      {"ENV_VIEW", "Chooses which envelope the four sliders under the curve "
+                   "edit. AMP shapes the volume of the note, FILT shapes the "
+                   "brightness of the filter."},
       {"ATTACK", "How long the sound takes to fade in after you press a key. "
                  "Short is punchy, long is a slow swell."},
       {"DECAY", "How long the sound takes to settle from its first peak down "
@@ -190,6 +193,10 @@ inline int flowStagesFor(juce::String id) {
   if (id == "ATTACK" || id == "DECAY" || id == "SUSTAIN" ||
       id == "RELEASE" || id == "VEL_AMP")
     return flowAmp;
+
+  // the view switch acts on both envelopes
+  if (id == "ENV_VIEW")
+    return flowFilter | flowAmp;
 
   if (id == "PAN")
     return flowPan;
