@@ -626,6 +626,7 @@ DustyEditorView::DustyEditorView(
                  layer == 0 ? "VOICE_MODE" : "SYNC");
     registerHint(*filterTypeSelectors[(size_t)layer],
                  layer == 0 ? "FILTER_TYPE" : "FILTER_TYPE_B");
+    registerHint(*envViewSelectors[(size_t)layer], "ENV_VIEW");
   }
 
   registerHint(mixSlider, "MIX");
