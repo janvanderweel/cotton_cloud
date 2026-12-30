@@ -56,6 +56,8 @@ const std::vector<FactoryPreset> &factoryPresets() {
       {"PAN_B", 0.5f}, {"MIX", 0.5f}, {"MIX_DEPTH", 0.15f},
       {"MIX_RATE", 8.0f}, {"MIX_RANDOM", 0.3f}, {"TIDE", 0.3f},
       {"MIX_SPREAD", 0.5f}, {"VEL_AMP", 0.5f}, {"VEL_FILTER", 0.6f},
+      // each string wanders its own way, like players drifting in a section
+      {"WANDER", 0.35f}, {"WANDER_TIME", 9.0f},
      }},
     {"PADS", "HALO CHOIR",
      {
@@ -102,6 +104,9 @@ const std::vector<FactoryPreset> &factoryPresets() {
       {"MIX_DEPTH", 0.2f}, {"RATE_MODE", 0.0f}, {"RATE_DIV", 1.0f},
       {"MIX_SPREAD", 0.4f}, {"TIDE", 0.2f}, {"VEL_AMP", 0.4f},
       {"VEL_FILTER", 0.3f},
+      // each note opens a little differently
+      {"WANDER", 0.5f}, {"WANDER_TIME", 6.0f}, {"WANDER_CUTOFF", 0.0f},
+      {"WANDER_ENV", 1.0f},
      }},
 
     {"KEYS & PLUCKS", "WARM KEYS",
@@ -412,6 +417,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
       {"MIX_RANDOM", 0.5f}, {"TIDE", 0.6f}, {"TIDE_PITCH", 0.3f},
       {"MIX_SPREAD", 0.8f}, {"VEL_AMP", 0.2f}, {"VEL_FILTER", 0.2f},
       {"TAPE_LOOP", 5.0f}, {"TAPE_AGE", 0.25f}, {"TAPE_WOBBLE", 0.40f}, {"TAPE_MIX", 0.40f},
+      {"WANDER", 0.5f}, {"WANDER_TIME", 24.0f}, {"WANDER_TEXTURE", 1.0f},
      }},
     {"ATMOSPHERE", "STATIC RAIN",
      {

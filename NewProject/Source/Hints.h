@@ -119,6 +119,18 @@ inline juce::String hintFor(juce::String id) {
       {"FERMENT_TIME", "How long a note takes to ferment, from one second "
                        "to half a minute. Each new note starts fresh."},
 
+      // wander
+      {"WANDER", "Lets every note slowly wander on its own, so sounds keep "
+                 "changing and never repeat. Each layer and each note goes "
+                 "its own way. At zero nothing moves."},
+      {"WANDER_TIME", "How long one wander takes, from 2 seconds to a "
+                      "minute. Turn right for slower."},
+      {"WANDER_CUTOFF", "Lets the wander open and close the filter."},
+      {"WANDER_TEXTURE", "Lets the wander brighten and dull the overtones."},
+      {"WANDER_ENV", "Lets the wander change how deep the filter envelope "
+                     "sweeps on each note. Needs an ENV amount above zero "
+                     "on the layer."},
+
       // tape memory
       {"TAPE_LOOP", "How long the tape loop is, in note lengths of the song "
                     "tempo. What you play comes back one loop later."},
@@ -208,6 +220,15 @@ inline int flowStagesFor(juce::String id) {
 
   if (id.startsWith("FERMENT"))
     return flowFerment;
+
+  if (id == "WANDER" || id == "WANDER_TIME")
+    return flowFilter | flowTexture;
+
+  if (id == "WANDER_CUTOFF" || id == "WANDER_ENV")
+    return flowFilter;
+
+  if (id == "WANDER_TEXTURE")
+    return flowTexture;
 
   if (id.startsWith("TAPE_"))
     return flowTape;

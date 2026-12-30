@@ -78,6 +78,22 @@ Layer B can be hard-synced to layer A. Voice mode switches between polyphonic
 and monophonic playing, where overlapping notes play legato. Glide slides from
 the previous note, and Drive soft-clips the summed output.
 
+### Wander
+
+WANDER is a second, slower modulator, separate from the LFO. It glides between
+random targets and never repeats, so a held sound keeps changing. Every note
+starts its wander from a place of its own, and layers A and B wander
+independently, so the notes of a chord drift apart. It ignores the song tempo.
+
+- **AMOUNT** sets how far it moves. At zero nothing moves, and the switches
+  below fade to show they have no effect.
+- **TIME** is about how long one move takes, from 2 seconds to a minute (each
+  move varies a little, so it never falls on a beat). Turn right for slower.
+- **MOVES** picks what it moves, any combination of: **CUTOFF** (up to an
+  octave either way), **TEXTURE** (the overtone brightness) and **FILTER ENV**
+  (how deep the filter envelope sweeps; it only gets shallower than set, and
+  needs an ENV amount above zero).
+
 ### Ferment
 
 Ferment lets each note fall apart as it sounds. A note starts clean and, over
@@ -120,6 +136,9 @@ compact and its behaviour easy to predict.
   crossfade centre and DEPTH its swing. TIDE sets how far the filter cutoffs and
   overtone brightness move. PITCH sets how far layer B's pitch sweeps. All three
   run at once from the same LFO, and any of them can be set to zero.
+- **WANDER, a second modulator.** Slow and random, one per note and per
+  layer, not tied to the tempo. Switches send it to the cutoff, the overtone
+  brightness and the filter envelope depth.
 - **Velocity, two destinations.** One control sets how much velocity affects
   note level, another how much it affects filter brightness.
 - **Envelopes.** Each layer has two ADSRs: one for its amplitude and one for
@@ -128,7 +147,8 @@ compact and its behaviour easy to predict.
   while its filter plucks shut, or start at full level and brighten slowly.
   Presets and projects from before the filter had its own envelope load with
   the filter envelope set to the amp one, so they sound as they did.
-- **Not included:** envelope-to-pitch, a modulation matrix, and LFO retrigger.
+- **Not included:** envelope-to-pitch, wander-to-pitch, a modulation matrix,
+  and LFO retrigger.
   The LFO is free-running and never restarts on a note, so textures keep
   moving.
 
@@ -141,10 +161,10 @@ and each one shows one feature of the engine clearly.
 | Group | Preset | Shows |
 |---|---|---|
 | Pads | Velvet Nebula | the A/B crossfade and TIDE |
-| | Wool Strings | LP12 strings, SPREAD across a chord |
+| | Wool Strings | LP12 strings, SPREAD and WANDER across a chord |
 | | Halo Choir | high-pass filter and noise air |
 | | Vowel Drift | band-pass formants moving with TIDE |
-| | Slow Open | a fast amp, a slow filter envelope: the brightness swells in |
+| | Slow Open | a fast amp, a slow filter envelope: the brightness swells in, a little differently each note (WANDER on FILTER ENV) |
 | Keys & Plucks | Warm Keys | velocity response |
 | | Tonewheel | the overtone count as drawbars |
 | | Glass Bell | the odd/even overtone balance |
@@ -167,7 +187,7 @@ and each one shows one feature of the engine clearly.
 | | Five Over Four | RATIO: five crossfades per bar against four beats |
 | Atmosphere | Tape Ghosts | FERMENT and tape |
 | | Attic Dust | free-Hz rate (TIME), notch filter |
-| | Weightless | RATIO rate, tape |
+| | Weightless | RATIO rate, tape, a slow WANDER on cutoff and texture |
 | | Static Rain | a negative filter envelope |
 | | Frozen Drone | made for FREEZE: play a chord, freeze it, play over it |
 

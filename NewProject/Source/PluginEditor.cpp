@@ -52,19 +52,21 @@ const char *const modParamIds[] = {
     "VEL_FILTER", "GLIDE",   "DRIVE",      "TIDE_PITCH", "MIX_SHAPE",
     "MIX_SPREAD", "RATE_FEEL", "RATE_CYCLES", "RATE_BARS", "RATE_HZ",
     "TAPE_LOOP", "TAPE_AGE", "TAPE_WOBBLE", "TAPE_MIX", "FERMENT",
-    "FERMENT_TIME"};
+    "FERMENT_TIME", "WANDER", "WANDER_TIME"};
 
 const juce::String modNames[] = {
     "DEPTH", "DIV",   "RND",   "TIDE",   "VEL AMP", "VEL FILT", "GLIDE",
     "DRIVE", "PITCH", "SHAPE", "SPREAD", "FEEL",    "CYCLES",   "BARS",
-    "HZ",    "LOOP",  "AGE",   "WOBBLE", "MIX",     "FERMENT", "TIME"};
+    "HZ",    "LOOP",  "AGE",   "WOBBLE", "MIX",     "FERMENT", "TIME",
+    "AMOUNT", "TIME"};
 
 const double modDefaults[] = {
     0.0, (double)dusty::defaultRateDivision, 0.0, 0.0, 1.0, 0.25, 0.0, 0.0,
     0.0, 0.0, 0.0, 0.0, (double)dusty::defaultRateCycles,
     (double)dusty::defaultRateBars, (double)dusty::defaultRateHz,
     (double)dusty::defaultTapeLoop, 0.4, 0.25, 0.0, 0.0,
-    (double)dusty::defaultFermentSeconds};
+    (double)dusty::defaultFermentSeconds, 0.0,
+    (double)dusty::defaultWanderSeconds};
 
 static_assert(std::size(modParamIds) == ModKnob::count, "one ID per mod knob");
 static_assert(std::size(modNames) == ModKnob::count, "one name per mod knob");
@@ -113,7 +115,7 @@ juce::String formatMod(int i, double value) {
     return labelAt(dusty::tapeLoopLabels(), value);
   if (i == ModKnob::glide)
     return formatGlide(value);
-  if (i == ModKnob::fermentTime)
+  if (i == ModKnob::fermentTime || i == ModKnob::wanderTime)
     return juce::String(value, value < 10.0 ? 1 : 0) + " s";
   if (i == ModKnob::tidePitch)
     return (value > 0.05 ? "+" : "") + juce::String(value, 1) + " ST";
@@ -536,6 +538,9 @@ DustyEditorView::DustyEditorView(
 
       if (i == ModKnob::depth || i == ModKnob::random)
         updateModulationDisplay();
+
+      if (i == ModKnob::wander)
+        updateWanderSwitches();
     };
   }
 
@@ -562,6 +567,32 @@ DustyEditorView::DustyEditorView(
       showMidiMenu(-1, -1, "TAPE_FREEZE");
     };
     addAndMakeVisible(*freezeSelector);
+  }
+
+  {
+    // what the wander may move; lit means it moves that
+    const char *const ids[] = {"WANDER_CUTOFF", "WANDER_TEXTURE",
+                               "WANDER_ENV"};
+    const char *const names[] = {"CUTOFF", "TEXTURE", "FILTER ENV"};
+
+    for (int i = 0; i < numWanderSwitches; ++i) {
+      auto &button = wanderButtons[(size_t)i];
+      button.setButtonText(names[i]);
+      button.setClickingTogglesState(true);
+      button.setColour(juce::TextButton::buttonColourId,
+                       juce::Colours::transparentBlack);
+      button.setColour(juce::TextButton::textColourOffId,
+                       juce::Colours::transparentBlack);
+      button.setWantsKeyboardFocus(false);
+      addAndMakeVisible(button);
+
+      wanderButtonAttachments[(size_t)i] = std::make_unique<
+          juce::AudioProcessorValueTreeState::ButtonAttachment>(
+          audioProcessor.apvts, ids[i], button);
+      registerHint(button, ids[i]);
+    }
+
+    updateWanderSwitches();
   }
 
   presetPrevButton.setButtonText(juce::String::charToString(0x2039));
@@ -702,9 +733,10 @@ void DustyEditorView::resized() {
   // columns, left to right: the signal path from the oscillators to the
   // output. The first five are shared by both channels, one row each.
   enum Column { voiceColumn, oscColumn, envColumn, filterColumn,
-                textureColumn, mixColumn, motionColumn, effectsColumn,
+                textureColumn, mixColumn, motionColumn, wanderColumn,
+                effectsColumn,
                 numColumns };
-  constexpr int columnWidths[] = {88, 128, 152, 208, 200, 100, 208, 164};
+  constexpr int columnWidths[] = {88, 128, 152, 208, 200, 100, 208, 150, 164};
   static_assert(std::size(columnWidths) == numColumns, "one width per column");
 
   int columnX[numColumns + 1];
@@ -931,6 +963,26 @@ void DustyEditorView::resized() {
     placeModCell(ModKnob::velocityAmp, x, panelTop + 292, half, 44, 56);
     placeModCell(ModKnob::velocityFilter, x + half, panelTop + 292, half, 44,
                   56);
+  }
+
+  // wander: the slow random mover, then what it is allowed to move
+  {
+    const auto wanderArea = content(wanderColumn);
+    const int x = wanderArea.getX();
+    const int half = wanderArea.getWidth() / 2;
+
+    groupCaptionRects[6] = {x, panelTop + 4, wanderArea.getWidth(), 12};
+    groupCaptionRects[7] = {x, panelTop + 138, wanderArea.getWidth(), 12};
+
+    placeModCell(ModKnob::wander, x, panelTop + 30, half, 44, 56);
+    placeModCell(ModKnob::wanderTime, x + half, panelTop + 30,
+                 wanderArea.getWidth() - half, 44, 56);
+
+    for (int i = 0; i < numWanderSwitches; ++i) {
+      wanderButtonRects[(size_t)i] = {x, panelTop + 162 + i * 30,
+                                      wanderArea.getWidth(), 22};
+      wanderButtons[(size_t)i].setBounds(wanderButtonRects[(size_t)i]);
+    }
   }
 
   // tape memory: the last stage, so the last column. The loop length and
@@ -1384,6 +1436,8 @@ void DustyEditorView::paintModulation(juce::Graphics &g) {
   drawGroupCaption(g, groupCaptionRects[3], "VELOCITY");
   drawGroupCaption(g, groupCaptionRects[4], "EFFECTS");
   drawGroupCaption(g, groupCaptionRects[5], "TAPE MEMORY");
+  drawGroupCaption(g, groupCaptionRects[6], "WANDER");
+  drawGroupCaption(g, groupCaptionRects[7], "MOVES");
 
   LAF::drawTracked(g, "FREEZE", LAF::sans(9.0f), ink.withAlpha(0.62f),
                    freezeNameRect, juce::Justification::centred, 1.6f);
@@ -1744,6 +1798,15 @@ void DustyEditorView::updateModulationDisplay() {
   repaint(mixSliderRect);
 }
 
+void DustyEditorView::updateWanderSwitches() {
+  // the switches do nothing while the wander is at zero, so they fade
+  const float alpha =
+      modKnobs[(size_t)ModKnob::wander].getValue() > 0.0 ? 1.0f : 0.45f;
+
+  for (auto &button : wanderButtons)
+    button.setAlpha(alpha);
+}
+
 juce::String DustyEditorView::valueText(int index) const {
   if (index == mixIndex)
     return formatPercent(mixSlider.getValue());
@@ -1812,6 +1875,12 @@ juce::String DustyEditorView::controlLabel(int index) const {
 
   if (index == modDepthIndex + ModKnob::fermentTime)
     return "FERMENT  " + dot() + "  TIME";
+
+  if (index == modDepthIndex + ModKnob::wander)
+    return "WANDER  " + dot() + "  AMOUNT";
+
+  if (index == modDepthIndex + ModKnob::wanderTime)
+    return "WANDER  " + dot() + "  TIME";
 
   if (index == modDepthIndex + ModKnob::tapeLoop)
     return "TAPE  " + dot() + "  LOOP LENGTH";

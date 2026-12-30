@@ -124,6 +124,11 @@ private:
   std::atomic<float> *tidePitchParameter = nullptr;
   std::atomic<float> *fermentParameter = nullptr;
   std::atomic<float> *fermentTimeParameter = nullptr;
+  std::atomic<float> *wanderParameter = nullptr;
+  std::atomic<float> *wanderTimeParameter = nullptr;
+  std::atomic<float> *wanderCutoffParameter = nullptr;
+  std::atomic<float> *wanderTextureParameter = nullptr;
+  std::atomic<float> *wanderEnvParameter = nullptr;
   std::atomic<float> *tapeMixParameter = nullptr;
   std::atomic<float> *tapeLoopParameter = nullptr;
   std::atomic<float> *tapeAgeParameter = nullptr;
