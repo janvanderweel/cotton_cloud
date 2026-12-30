@@ -35,6 +35,11 @@ constexpr float narrowPulseWidth = 0.25f;
 // how far the filter envelope can sweep the cutoff at full amount
 constexpr float filterEnvelopeOctaves = 5.0f;
 
+// how far the wander moves things at its full amount
+constexpr float wanderCutoffOctaves = 1.0f;  // either way
+constexpr float wanderBrightnessRange = 0.5f; // either way
+constexpr float wanderEnvelopeShrink = 0.8f; // down from the set amount
+
 // the filter envelope and cutoff are updated this often
 constexpr int controlStep = 16;
 // glide steps are this long; overtone gains are recomputed at each one
@@ -382,6 +387,9 @@ SynthVoice::SynthVoice() {
   random.setSeedRandomly();
   lfoOffset = random.nextFloat();
 
+  for (auto &source : wanderSources)
+    source.reseed(random);
+
   const auto noiseSeed = (juce::uint32)random.nextInt64();
   layers[0].noise.setSeed(noiseSeed);
   layers[1].noise.setSeed(noiseSeed ^ 0x85ebca6bu);
@@ -415,6 +423,10 @@ void SynthVoice::startNote(int midiNoteNumber, float velocity,
   }
 
   layers[tidePitchLayer].pitchModSemitones = pitchModStart;
+
+  // every note wanders from a place of its own
+  for (auto &source : wanderSources)
+    source.reseed(random);
 
   // every note starts fresh
   noteAgeSeconds = 0.0;
@@ -603,6 +615,8 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float> &outputBuffer,
   // hosts may send blocks larger than the size announced in prepareToPlay,
   // so work in chunks that fit the preallocated buffers
   bool anyEnvelopeActive = false;
+
+  advanceWander(numSamples);
 
   // where this block sits in the LFO cycle; the block may have crossed the
   // wrap point, so the span is kept running forwards
@@ -968,7 +982,8 @@ void SynthVoice::updateLayer(int layerIndex, const LayerSettings &settings) {
   }
 
   layer.overtones.setAmount(settings.overtone);
-  layer.overtones.setBrightness(settings.overtoneBright);
+  layer.overtoneBright = settings.overtoneBright;
+  applyOvertoneBrightness(layer);
   layer.overtones.setBalance(settings.overtoneBalance);
   layer.overtones.setCount(settings.overtoneCount);
   layer.noise.setAmount(settings.noise);
@@ -1048,13 +1063,44 @@ void SynthVoice::updateFilterCutoff(Layer &layer) {
   const float offsetOctaves =
       (noteVelocity - 0.5f) * 4.0f * velocityFilterSensitivity +
       layer.keyTrack * keyOffsetOctaves +
-      layer.filterEnvAmount * layer.filterEnvelope * filterEnvelopeOctaves;
+      layer.filterEnvAmount * layer.wanderEnvScale * layer.filterEnvelope *
+          filterEnvelopeOctaves +
+      layer.wanderOctaves;
   const float cutoff =
       juce::jlimit(20.0f, 20000.0f, layer.cutoff * std::exp2(offsetOctaves));
   if (parametersDiffer(cutoff, layer.appliedFilterCutoff)) {
     layer.filter.setCutoffFrequencyHz(cutoff);
     layer.notch.setCutoff(cutoff);
     layer.appliedFilterCutoff = cutoff;
+  }
+}
+
+void SynthVoice::applyOvertoneBrightness(Layer &layer) {
+  layer.overtones.setBrightness(
+      juce::jlimit(0.0f, 1.0f, layer.overtoneBright + layer.wanderBright));
+}
+
+void SynthVoice::advanceWander(int numSamples) {
+  const double seconds = (double)numSamples / sampleRate;
+
+  for (size_t i = 0; i < wanderSources.size(); ++i) {
+    auto &layer = layers[i];
+    const float move =
+        wanderSources[i].advance(seconds, wanderMoveSeconds, random);
+    const float scaled = move * wanderAmount;
+
+    layer.wanderOctaves = wanderCutoff ? scaled * wanderCutoffOctaves : 0.0f;
+    layer.wanderBright = wanderTexture ? scaled * wanderBrightnessRange : 0.0f;
+
+    // the envelope only gets shallower than the set amount, never deeper, so
+    // it stays inside its range
+    layer.wanderEnvScale =
+        wanderEnvelope
+            ? 1.0f - wanderEnvelopeShrink * wanderAmount * 0.5f * (1.0f - move)
+            : 1.0f;
+
+    applyOvertoneBrightness(layer);
+    updateFilterCutoff(layer);
   }
 }
 

@@ -16,6 +16,7 @@
 #include "../Source/SynthSound.h"
 #include "../Source/SynthVoice.h"
 #include "../Source/TapeMemory.h"
+#include "../Source/Wander.h"
 
 #include <cstdlib>
 
@@ -459,7 +460,8 @@ public:
   void runTest() override {
     // a held saw at 440 Hz, rendered with the given ferment
     auto fermented = [](float amount, float seconds, int numSamples,
-                        int waveform = DustyOscillator::saw) {
+                        int waveform = DustyOscillator::saw, int note = 57,
+                       float filterEnvelope = 0.0f) {
       Rig rig;
       LayerSettings saw;
       saw.waveform = waveform;
@@ -568,6 +570,201 @@ public:
       // the slow one has lost much less of its brightness by now
       expect(reference - slowEnd < 0.5f * (reference - fastEnd),
              juce::String(slowEnd) + " vs " + juce::String(fastEnd));
+    }
+
+    beginTest("the wander parameters exist with their defaults");
+    {
+      TestProcessor processor;
+      auto &apvts = processor.apvts;
+      expectEquals(plainValue(apvts, "WANDER"), 0.0f);
+      expectEquals(plainValue(apvts, "WANDER_TIME"),
+                   dusty::defaultWanderSeconds);
+      expectEquals(plainValue(apvts, "WANDER_CUTOFF"), 1.0f);
+      expectEquals(plainValue(apvts, "WANDER_TEXTURE"), 0.0f);
+      expectEquals(plainValue(apvts, "WANDER_ENV"), 0.0f);
+    }
+
+    beginTest("the wander source stays in range, glides, and differs by seed");
+    {
+      auto run = [](juce::int64 seed, float moveSeconds) {
+        juce::Random random(seed);
+        dusty::WanderSource source;
+        source.reseed(random);
+        std::vector<float> values;
+
+        for (int i = 0; i < 6000; ++i) // 60 s in 10 ms steps
+          values.push_back(source.advance(0.01, moveSeconds, random));
+
+        return values;
+      };
+
+      auto largestStep = [](const std::vector<float> &values) {
+        float step = 0.0f;
+        for (size_t i = 1; i < values.size(); ++i)
+          step = juce::jmax(step, std::abs(values[i] - values[i - 1]));
+        return step;
+      };
+
+      const auto fast = run(1, dusty::minWanderSeconds);
+      const auto slow = run(1, dusty::maxWanderSeconds);
+      const auto other = run(2, dusty::minWanderSeconds);
+
+      for (const float v : fast)
+        expect(v >= -1.0f && v <= 1.0f, "out of range: " + juce::String(v));
+
+      // each leg is a smoothstep of at most 2 over at least 1.2 s
+      expect(largestStep(fast) < 0.03f,
+             "jump of " + juce::String(largestStep(fast)));
+      expect(largestStep(slow) < 0.5f * largestStep(fast),
+             "a longer move time is not slower");
+
+      float difference = 0.0f;
+      for (size_t i = 0; i < fast.size(); ++i)
+        difference = juce::jmax(difference, std::abs(fast[i] - other[i]));
+      expect(difference > 0.1f, "two seeds followed the same path");
+    }
+
+    // a held saw through a low filter, wandering with the given switches
+    auto wandered = [](float amount, bool cutoff, bool texture, bool envelope,
+                       int numSamples, float filterCutoff = 400.0f,
+                       int waveform = DustyOscillator::saw, int note = 57,
+                       float filterEnvelope = 0.0f) {
+      Rig rig;
+      LayerSettings saw;
+      saw.waveform = waveform;
+      saw.attack = 0.01f;
+      saw.cutoff = filterCutoff;
+      saw.resonance = 0.0f;
+      saw.overtone = 0.6f;
+      saw.overtoneCount = 2;
+      saw.filterEnvelope = filterEnvelope;
+      rig.voice->updateLayer(0, saw);
+      rig.voice->updateLayer(1, saw);
+      rig.voice->setWander(amount, dusty::minWanderSeconds, cutoff, texture,
+                           envelope);
+      rig.queue(juce::MidiMessage::noteOn(1, note, 0.8f));
+      return rig.render(numSamples, 512);
+    };
+
+    // the level every half second, once the note has settled. A saw through
+    // a low filter gets louder as the cutoff rises, so the level follows it.
+    auto brightnessSeries = [](const juce::AudioBuffer<float> &buffer) {
+      std::vector<float> series;
+      const int step = (int)(0.5 * sampleRate);
+      const int span = (int)(0.5 * sampleRate);
+
+      for (int from = 3 * (int)sampleRate; from + span < buffer.getNumSamples();
+           from += step)
+        series.push_back(buffer.getRMSLevel(0, from, span));
+
+      return series;
+    };
+
+    auto spread = [](const std::vector<float> &series) {
+      const auto [low, high] = std::minmax_element(series.begin(), series.end());
+      return *high / juce::jmax(1.0e-9f, *low);
+    };
+
+    const int wanderLength = (int)(24.0 * sampleRate);
+
+    beginTest("wander at zero leaves the sound still");
+    {
+      const auto series = brightnessSeries(
+          wandered(0.0f, true, true, true, wanderLength));
+      const float still = spread(series);
+      expect(still < 1.05f, "brightness moved by " + juce::String(still));
+    }
+
+    beginTest("wander moves the cutoff, and each voice moves differently");
+    {
+      const auto first = brightnessSeries(
+          wandered(1.0f, true, false, false, wanderLength));
+      const auto second = brightnessSeries(
+          wandered(1.0f, true, false, false, wanderLength));
+      logMessage("wander spread " + juce::String(spread(first)));
+      expect(spread(first) > 1.15f, "brightness hardly moved: " +
+                                       juce::String(spread(first)));
+
+      float difference = 0.0f;
+      for (size_t i = 0; i < first.size(); ++i)
+        difference = juce::jmax(difference,
+                                std::abs(first[i] - second[i]) / first[i]);
+      expect(difference > 0.1f, "two voices wandered together");
+    }
+
+    beginTest("wander moves the texture");
+    {
+      // a sine with overtones and no filter in the way: only the overtones'
+      // brightness can change how sharp it is. The partials are detuned a
+      // hair and beat slowly; a high note and one-second windows average
+      // the beating out.
+      auto sharpnessSeries = [](const juce::AudioBuffer<float> &buffer) {
+        std::vector<float> series;
+        const int span = (int)(1.0 * sampleRate);
+
+        for (int from = 3 * (int)sampleRate;
+             from + span < buffer.getNumSamples(); from += span) {
+          // second differences against the level weigh the upper partials most
+          double curve = 0.0, level = 0.0;
+
+          for (int i = from + 2; i < from + span; ++i) {
+            const double d = buffer.getSample(0, i) -
+                             2.0 * buffer.getSample(0, i - 1) +
+                             buffer.getSample(0, i - 2);
+            curve += d * d;
+            level += (double)buffer.getSample(0, i) * buffer.getSample(0, i);
+          }
+
+          series.push_back((float)std::sqrt(curve / juce::jmax(1.0e-12, level)));
+        }
+
+        return series;
+      };
+
+      const auto stillSeries = sharpnessSeries(
+          wandered(0.0f, false, true, false, wanderLength, 20000.0f,
+                   DustyOscillator::sine, 81));
+      const float still = spread(stillSeries);
+      const float moved = spread(sharpnessSeries(
+          wandered(1.0f, false, true, false, wanderLength, 20000.0f,
+                   DustyOscillator::sine, 81)));
+      logMessage("texture spread " + juce::String(moved) + " against " +
+                 juce::String(still));
+      expect(moved - 1.0f > 3.0f * (still - 1.0f), "brightness hardly moved: " +
+                                       juce::String(moved) + " against " +
+                                       juce::String(still));
+    }
+
+    beginTest("wander moves the filter envelope depth, and only shallower");
+    {
+      // a held note with the filter envelope fully open: the sustain holds
+      // the cutoff 5 octaves up, so its depth is all that moves
+      const auto still = wandered(0.0f, false, false, true, wanderLength,
+                                  200.0f, DustyOscillator::saw, 57, 0.5f);
+      const auto moved = wandered(1.0f, false, false, true, wanderLength,
+                                  200.0f, DustyOscillator::saw, 57, 0.5f);
+      const auto stillSeries = brightnessSeries(still);
+      const auto movedSeries = brightnessSeries(moved);
+      logMessage("envelope spread " + juce::String(spread(movedSeries)) +
+                 " against " + juce::String(spread(stillSeries)));
+      // the overtones beat a little against the saw, so the still note
+      // moves too; the wander moves it more, and only down
+      expect(spread(movedSeries) > spread(stillSeries) + 0.05f,
+             "the depth hardly moved");
+
+      const float stillLoudest =
+          *std::max_element(stillSeries.begin(), stillSeries.end());
+      const float movedLoudest =
+          *std::max_element(movedSeries.begin(), movedSeries.end());
+      expect(movedLoudest < 1.02f * stillLoudest,
+             "the wander made the envelope deeper than set");
+    }
+
+    beginTest("wander with every switch off changes nothing");
+    {
+      const float still = spread(brightnessSeries(
+          wandered(1.0f, false, false, false, wanderLength)));
+      expect(still < 1.05f, "brightness moved by " + juce::String(still));
     }
 
     beginTest("blocks larger than the prepared size render without damage");
@@ -1212,6 +1409,11 @@ public:
                                       plainValue(apvts, "VEL_FILTER"));
         voice->setFerment(plainValue(apvts, "FERMENT"),
                           plainValue(apvts, "FERMENT_TIME"));
+        voice->setWander(plainValue(apvts, "WANDER"),
+                         plainValue(apvts, "WANDER_TIME"),
+                         plainValue(apvts, "WANDER_CUTOFF") > 0.5f,
+                         plainValue(apvts, "WANDER_TEXTURE") > 0.5f,
+                         plainValue(apvts, "WANDER_ENV") > 0.5f);
         voice->setMixModulation(mix, 0.0f, 0.0f, 0.0, 0.0);
         voice->setSyncEnabled(plainValue(apvts, "SYNC") > 0.5f);
       }
@@ -1625,7 +1827,7 @@ public:
             {"MIX_SHAPE", "shape"},     {"SYNC", "sync"},
             {"VOICE_MODE", "mono"},     {"GLIDE", "glide"},
             {"DRIVE", "drive"},         {"FERMENT", "ferment"},
-            {"TAPE_MIX", "tape"}};
+            {"TAPE_MIX", "tape"},       {"WANDER", "wander"}};
 
         for (const auto &[id, feature] : switches)
           if (get(id) != 0.0f)
@@ -1641,7 +1843,7 @@ public:
             "wave 0", "wave 1", "wave 2", "wave 3", "wave 4", "wave 5", "wave 6",
             "rate mode 0", "rate mode 1", "rate mode 2", "feel", "tide",
             "tide pitch", "spread", "random", "shape", "sync", "mono", "glide",
-            "drive", "ferment", "tape"})
+            "drive", "ferment", "tape", "wander"})
         expect(shown.contains(feature), juce::String("no preset shows ") + feature);
     }
 

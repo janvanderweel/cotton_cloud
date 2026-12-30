@@ -12,6 +12,7 @@
 
 #include "Parameters.h"
 #include "SynthSound.h"
+#include "Wander.h"
 #include <JuceHeader.h>
 
 #include <array>
@@ -252,6 +253,20 @@ public:
     fermentSeconds = juce::jmax(0.1f, seconds);
   }
 
+  /** The slow random wander. AMOUNT is how far it goes (0 = still), MOVE
+      is about how many seconds one move takes, and the three switches pick
+      what it moves: each layer's cutoff, each layer's overtone brightness,
+      and how deep each layer's filter envelope sweeps. Each layer wanders on
+      its own, and so does each voice. */
+  void setWander(float amount, float moveSeconds, bool moveCutoff,
+                 bool moveTexture, bool moveEnvelope) {
+    wanderAmount = juce::jlimit(0.0f, 1.0f, amount);
+    wanderMoveSeconds = moveSeconds;
+    wanderCutoff = moveCutoff;
+    wanderTexture = moveTexture;
+    wanderEnvelope = moveEnvelope;
+  }
+
   /** The blend LFO's ingredients. DEPTH is only the ceiling: the main
       layer's filter envelope scales it sample by sample, so the drift is
       strongest as the note opens and settles as the envelope closes. The
@@ -297,6 +312,11 @@ private:
     float filterEnvAmount = 0.0f;
     float keyTrack = 0.0f;
     float filterEnvelope = 0.0f;
+    // what the wander adds to this layer right now
+    float wanderOctaves = 0.0f;   // on the cutoff
+    float wanderBright = 0.0f;    // on the overtone brightness
+    float wanderEnvScale = 1.0f;  // on the filter envelope amount, 0..1
+    float overtoneBright = 0.5f;  // as set, before the wander
     float glideOffsetSemitones = 0.0f;
     int glideSamplesLeft = 0;
     float pitchModSemitones = 0.0f;
@@ -305,6 +325,10 @@ private:
   };
 
   void updateFilterCutoff(Layer &layer);
+  void applyOvertoneBrightness(Layer &layer);
+
+  /** Moves both layers' wander on by one block and applies it. */
+  void advanceWander(int numSamples);
   void processFilterStep(Layer &layer, int start, int length, int numChannels);
   void processFilters(Layer &layer, int start, int length, int numChannels);
   static void applyPendingLadderMode(Layer &layer);
@@ -356,6 +380,13 @@ private:
   float pitchModStart = 0.0f;
   float pitchModEnd = 0.0f;
   float noteVelocity = 1.0f;
+
+  std::array<dusty::WanderSource, numLayers> wanderSources;
+  float wanderAmount = 0.0f;
+  float wanderMoveSeconds = dusty::defaultWanderSeconds;
+  bool wanderCutoff = true;
+  bool wanderTexture = false;
+  bool wanderEnvelope = false;
   float velocityAmplitudeSensitivity = 1.0f;
   float velocityFilterSensitivity = 0.25f;
   juce::Random random;

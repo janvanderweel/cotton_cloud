@@ -63,6 +63,11 @@ DustySynthAudioProcessor::DustySynthAudioProcessor()
   tidePitchParameter = find("TIDE_PITCH");
   fermentParameter = find("FERMENT");
   fermentTimeParameter = find("FERMENT_TIME");
+  wanderParameter = find("WANDER");
+  wanderTimeParameter = find("WANDER_TIME");
+  wanderCutoffParameter = find("WANDER_CUTOFF");
+  wanderTextureParameter = find("WANDER_TEXTURE");
+  wanderEnvParameter = find("WANDER_ENV");
   tapeMixParameter = find("TAPE_MIX");
   tapeLoopParameter = find("TAPE_LOOP");
   tapeAgeParameter = find("TAPE_AGE");
@@ -247,6 +252,11 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   const auto tideDepth = tideParameter->load();
   const auto ferment = fermentParameter->load();
   const auto fermentTime = fermentTimeParameter->load();
+  const auto wander = wanderParameter->load();
+  const auto wanderTime = wanderTimeParameter->load();
+  const bool wanderCutoff = wanderCutoffParameter->load() > 0.5f;
+  const bool wanderTexture = wanderTextureParameter->load() > 0.5f;
+  const bool wanderEnv = wanderEnvParameter->load() > 0.5f;
 
   double bpm = 120.0;
 
@@ -307,6 +317,8 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
       voice->updateLayer(1, voiceB);
       voice->setVelocitySensitivity(velocityAmp, velocityFilter);
       voice->setFerment(ferment, fermentTime);
+      voice->setWander(wander, wanderTime, wanderCutoff, wanderTexture,
+                       wanderEnv);
       voice->setMixModulation(frame.centre, frame.depth, frame.shape,
                               frame.startPhase, frame.endPhase);
       voice->setSyncEnabled(syncParameter->load() > 0.5f);

@@ -9,6 +9,7 @@
 #include "Parameters.h"
 #include "MixModulation.h"
 #include "TapeMemory.h"
+#include "Wander.h"
 
 #include <algorithm>
 
@@ -196,6 +197,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   fermentRange.setSkewForCentre(8.0f);
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "FERMENT_TIME", "Ferment Time", fermentRange, defaultFermentSeconds));
+
+  // Wander: a slow random drift, separate from the LFO. Each voice and layer
+  // wanders on its own, and three switches pick what it moves.
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "WANDER", "Wander", 0.0f, 1.0f, 0.0f));
+
+  juce::NormalisableRange<float> wanderRange(minWanderSeconds,
+                                             maxWanderSeconds);
+  wanderRange.setSkewForCentre(12.0f);
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "WANDER_TIME", "Wander Time", wanderRange, defaultWanderSeconds));
+  params.push_back(std::make_unique<juce::AudioParameterBool>(
+      "WANDER_CUTOFF", "Wander Cutoff", true));
+  params.push_back(std::make_unique<juce::AudioParameterBool>(
+      "WANDER_TEXTURE", "Wander Texture", false));
+  params.push_back(std::make_unique<juce::AudioParameterBool>(
+      "WANDER_ENV", "Wander Filter Env", false));
 
   return {params.begin(), params.end()};
 }
