@@ -192,7 +192,9 @@ and each one shows one feature of the engine clearly.
 | | Frozen Drone | made for FREEZE: play a chord, freeze it, play over it |
 
 The tape is used where it is part of the sound (pads, atmospheres, the Dub
-Lead) and left off the basses and rhythmic presets. No preset loads frozen,
+Lead) and left off the basses and rhythmic presets. WANDER works the same way:
+most pads and atmospheres and the Dream Lead wander a little, the basses,
+plucks and rhythmic presets stay still. No preset loads frozen,
 because the loop is emptied on every preset change. Save and recall your own
 presets from the synth; user presets are stored in the user's application
 support folder.

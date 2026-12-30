@@ -43,6 +43,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
       {"TIDE", 0.35f}, {"VEL_AMP", 0.55f}, {"VEL_FILTER", 0.65f},
       {"MIX_SPREAD", 0.50f}, {"MIX_SHAPE", 0.25f},
       {"TAPE_LOOP", 4.0f}, {"TAPE_AGE", 0.30f}, {"TAPE_WOBBLE", 0.30f}, {"TAPE_MIX", 0.30f},
+      {"WANDER", 0.25f}, {"WANDER_TIME", 20.0f},
      }},
     {"PADS", "WOOL STRINGS",
      {
@@ -74,6 +75,9 @@ const std::vector<FactoryPreset> &factoryPresets() {
       {"MIX_RATE", 17.0f}, {"MIX_RANDOM", 0.3f}, {"TIDE", 0.5f},
       {"MIX_SPREAD", 0.6f}, {"VEL_AMP", 0.4f}, {"VEL_FILTER", 0.5f},
       {"TAPE_LOOP", 4.0f}, {"TAPE_AGE", 0.30f}, {"TAPE_WOBBLE", 0.25f}, {"TAPE_MIX", 0.30f},
+      // each singer's overtones shift on their own
+      {"WANDER", 0.4f}, {"WANDER_TIME", 14.0f}, {"WANDER_CUTOFF", 0.0f},
+      {"WANDER_TEXTURE", 1.0f},
      }},
     {"PADS", "VOWEL DRIFT",
      {
@@ -289,6 +293,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
       {"MIX_DEPTH", 0.2f}, {"MIX_RATE", 2.0f}, {"MIX_RANDOM", 0.25f},
       {"TIDE", 0.3f}, {"TIDE_PITCH", 0.15f}, {"VOICE_MODE", 1.0f},
       {"GLIDE", 0.1f}, {"VEL_AMP", 0.5f}, {"VEL_FILTER", 0.3f},
+      {"WANDER", 0.2f}, {"WANDER_TIME", 8.0f},
      }},
     {"LEADS", "DUB LEAD",
      {
@@ -385,6 +390,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
       {"MIX_SPREAD", 0.60f}, {"MIX_SHAPE", -0.20f},
       {"TAPE_LOOP", 3.0f}, {"TAPE_AGE", 0.45f}, {"TAPE_WOBBLE", 0.60f}, {"TAPE_MIX", 0.45f},
       {"FERMENT", 0.50f}, {"FERMENT_TIME", 10.0f},
+      {"WANDER", 0.35f}, {"WANDER_TIME", 16.0f}, {"WANDER_TEXTURE", 1.0f},
      }},
     {"ATMOSPHERE", "ATTIC DUST",
      {
@@ -447,6 +453,7 @@ const std::vector<FactoryPreset> &factoryPresets() {
       {"MIX_RANDOM", 0.3f}, {"TIDE", 0.3f}, {"MIX_SPREAD", 0.5f},
       {"VEL_AMP", 0.2f}, {"VEL_FILTER", 0.2f}, {"TAPE_LOOP", 4.0f},
       {"TAPE_AGE", 0.15f}, {"TAPE_WOBBLE", 0.15f}, {"TAPE_MIX", 0.5f},
+      {"WANDER", 0.4f}, {"WANDER_TIME", 40.0f}, {"WANDER_TEXTURE", 1.0f},
      }},
   };
 
