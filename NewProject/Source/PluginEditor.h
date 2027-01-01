@@ -48,6 +48,7 @@ struct ModKnob {
     fermentTime,
     wander,
     wanderTime,
+    master,
     count
   };
 };

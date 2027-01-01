@@ -60,6 +60,7 @@ DustySynthAudioProcessor::DustySynthAudioProcessor()
   voiceModeParameter = find("VOICE_MODE");
   glideParameter = find("GLIDE");
   driveParameter = find("DRIVE");
+  masterParameter = find("MASTER");
   tidePitchParameter = find("TIDE_PITCH");
   fermentParameter = find("FERMENT");
   fermentTimeParameter = find("FERMENT_TIME");
@@ -194,6 +195,9 @@ void DustySynthAudioProcessor::prepareToPlay(double sampleRate,
   lastPresetLoad = presetManager.getLoadCount();
   driveSmoothed.reset(sampleRate, 0.02);
   driveSmoothed.setCurrentAndTargetValue(driveParameter->load());
+  masterSmoothed.reset(sampleRate, 0.02);
+  masterSmoothed.setCurrentAndTargetValue(
+      juce::Decibels::decibelsToGain(masterParameter->load()));
   liveMix.store(0.5f, std::memory_order_relaxed);
 
   for (int i = 0; i < synth.getNumVoices(); i++) {
@@ -351,6 +355,26 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   tapeSettings.mix = tapeMixParameter->load();
   tapeSettings.freeze = tapeFreezeParameter->load() > 0.5f;
   tape.process(buffer, tapeSettings);
+
+  applyMaster(buffer);
+}
+
+void DustySynthAudioProcessor::applyMaster(juce::AudioBuffer<float> &buffer) {
+  masterSmoothed.setTargetValue(
+      juce::Decibels::decibelsToGain(masterParameter->load()));
+
+  const int numChannels = juce::jmin(getTotalNumOutputChannels(),
+                                     buffer.getNumChannels());
+
+  // The very last thing in the chain, after the tape, so it trims everything
+  // the instrument makes. Smoothed, because a preset change can move it a
+  // long way at once.
+  for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+    const float gain = masterSmoothed.getNextValue();
+
+    for (int channel = 0; channel < numChannels; ++channel)
+      buffer.getWritePointer(channel)[sample] *= gain;
+  }
 }
 
 void DustySynthAudioProcessor::applyDrive(juce::AudioBuffer<float> &buffer) {

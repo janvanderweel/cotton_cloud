@@ -1480,6 +1480,66 @@ public:
       expect(late > early * 1.3 && late < early * 1.8);
     }
 
+    beginTest("the master trim exists, reaches far enough, and rests at unity");
+    {
+      TestProcessor processor;
+      auto *parameter = dynamic_cast<juce::RangedAudioParameter *>(
+          processor.apvts.getParameter("MASTER"));
+
+      expect(parameter != nullptr, "MASTER");
+
+      if (parameter != nullptr) {
+        const auto range = parameter->getNormalisableRange();
+        expectEquals(range.start, dusty::minMasterDecibels);
+        expectEquals(range.end, dusty::maxMasterDecibels);
+
+        // symmetric, so unity is the middle of the track
+        expectWithinAbsoluteError(range.convertTo0to1(0.0f), 0.5f, 1.0e-4f);
+      }
+
+      // a preset that says nothing about it is unchanged. Not an exact
+      // comparison: the trip through normalised form is not lossless.
+      expectWithinAbsoluteError(plainValue(processor.apvts, "MASTER"), 0.0f,
+                                0.001f);
+      expectWithinAbsoluteError(
+          juce::Decibels::decibelsToGain(plainValue(processor.apvts, "MASTER")),
+          1.0f, 1.0e-4f);
+    }
+
+    beginTest("the master trim travels with a preset");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+
+      auto setMaster = [&](float decibels) {
+        auto *parameter = processor.apvts.getParameter("MASTER");
+        parameter->setValueNotifyingHost(
+            parameter->getNormalisableRange().convertTo0to1(decibels));
+      };
+
+      setMaster(-8.0f);
+      expectWithinAbsoluteError(plainValue(processor.apvts, "MASTER"), -8.0f,
+                                0.05f);
+
+      presets.saveUserPreset("MASTER TRIM");
+
+      setMaster(0.0f);
+      expectWithinAbsoluteError(plainValue(processor.apvts, "MASTER"), 0.0f,
+                                0.05f);
+
+      bool found = false;
+
+      for (int i = 0; i < presets.getNumPresets(); ++i)
+        if (presets.getName(i) == "MASTER TRIM") {
+          presets.selectPreset(i);
+          found = true;
+        }
+
+      expect(found, "the saved preset is in the list");
+      expectWithinAbsoluteError(plainValue(processor.apvts, "MASTER"), -8.0f,
+                                0.05f);
+    }
+
     beginTest("every parameter ID is registered once");
     {
       TestProcessor processor;

@@ -52,13 +52,13 @@ const char *const modParamIds[] = {
     "VEL_FILTER", "GLIDE",   "DRIVE",      "TIDE_PITCH", "MIX_SHAPE",
     "MIX_SPREAD", "RATE_FEEL", "RATE_CYCLES", "RATE_BARS", "RATE_HZ",
     "TAPE_LOOP", "TAPE_AGE", "TAPE_WOBBLE", "TAPE_MIX", "FERMENT",
-    "FERMENT_TIME", "WANDER", "WANDER_TIME"};
+    "FERMENT_TIME", "WANDER", "WANDER_TIME", "MASTER"};
 
 const juce::String modNames[] = {
     "DEPTH", "DIV",   "RND",   "TIDE",   "VEL AMP", "VEL FILT", "GLIDE",
     "DRIVE", "PITCH", "SHAPE", "SPREAD", "FEEL",    "CYCLES",   "BARS",
     "HZ",    "LOOP",  "AGE",   "WOBBLE", "MIX",     "FERMENT", "TIME",
-    "AMOUNT", "TIME"};
+    "AMOUNT", "TIME",  "MASTER"};
 
 const double modDefaults[] = {
     0.0, (double)dusty::defaultRateDivision, 0.0, 0.0, 1.0, 0.25, 0.0, 0.0,
@@ -66,7 +66,7 @@ const double modDefaults[] = {
     (double)dusty::defaultRateBars, (double)dusty::defaultRateHz,
     (double)dusty::defaultTapeLoop, 0.4, 0.25, 0.0, 0.0,
     (double)dusty::defaultFermentSeconds, 0.0,
-    (double)dusty::defaultWanderSeconds};
+    (double)dusty::defaultWanderSeconds, 0.0};
 
 static_assert(std::size(modParamIds) == ModKnob::count, "one ID per mod knob");
 static_assert(std::size(modNames) == ModKnob::count, "one name per mod knob");
@@ -115,6 +115,8 @@ juce::String formatMod(int i, double value) {
     return labelAt(dusty::tapeLoopLabels(), value);
   if (i == ModKnob::glide)
     return formatGlide(value);
+  if (i == ModKnob::master)
+    return (value > 0.05 ? "+" : "") + juce::String(value, 1) + " dB";
   if (i == ModKnob::fermentTime || i == ModKnob::wanderTime)
     return juce::String(value, value < 10.0 ? 1 : 0) + " s";
   if (i == ModKnob::tidePitch)
@@ -513,8 +515,9 @@ DustyEditorView::DustyEditorView(
     slider.getProperties().set(dusty::activeProperty, false);
     slider.getProperties().set(dusty::dimmedProperty, false);
 
-    // glide is a short horizontal slider in the voice column
-    if (i == ModKnob::glide)
+    // glide is a short horizontal slider in the voice column, and the
+    // master trim is the same shape in the header
+    if (i == ModKnob::glide || i == ModKnob::master)
       slider.setSliderStyle(juce::Slider::LinearHorizontal);
 
     // depth is a vertical slider beside the A/B fader it swings
@@ -712,6 +715,23 @@ void DustyEditorView::resized() {
   presetPrevButton.setBounds(presetPrevRect);
   presetNextButton.setBounds(presetNextRect);
   presetSaveButton.setBounds(presetSaveRect);
+
+  // The output trim lives in the header rather than in a column: it is a trim
+  // on everything the instrument makes, not a part of the voice, and the
+  // column that holds the other output stages has no room for it. Laid out on
+  // the preset group's rows so the header keeps one horizontal rhythm.
+  {
+    constexpr int masterWidth = 124;
+    const int masterX = presetX - 20 - masterWidth;
+
+    modNameRects[ModKnob::master] = {masterX, displayRect.getY() + 1,
+                                     masterWidth, 10};
+    modKnobRects[ModKnob::master] = {masterX, displayRect.getY() + 18,
+                                     masterWidth, 22};
+    modValueRects[ModKnob::master] = {masterX, displayRect.getY() + 42,
+                                      masterWidth, 14};
+    modKnobs[ModKnob::master].setBounds(modKnobRects[ModKnob::master]);
+  }
 
   constexpr int markPixel = 2;
   brandMarkRect = {headerRect.getX(), headerRect.getY() + 6, 27 * markPixel,
@@ -1510,7 +1530,8 @@ void DustyEditorView::paintFooter(juce::Graphics &g) {
       {"AMP", flowAmp},       {arrowText, 0}, {"PAN", flowPan},
       {"  +  ", 0},           {"A/B MIX", flowMix},   {arrowText, 0},
       {"FERMENT", flowFerment}, {arrowText, 0},
-      {"DRIVE", flowDrive},   {arrowText, 0}, {"TAPE", flowTape}};
+      {"DRIVE", flowDrive},   {arrowText, 0}, {"TAPE", flowTape},
+      {arrowText, 0},         {"MASTER", flowMaster}};
 
   const auto flowFont = LAF::sans(7.5f);
   constexpr float tracking = 1.1f;
@@ -1889,6 +1910,9 @@ juce::String DustyEditorView::controlLabel(int index) const {
 
   if (index == modDepthIndex + ModKnob::drive)
     return "OUTPUT  " + dot() + "  DRIVE";
+
+  if (index == modDepthIndex + ModKnob::master)
+    return "OUTPUT  " + dot() + "  MASTER  " + dot() + "  AFTER THE TAPE";
 
   if (index == modDepthIndex + ModKnob::tidePitch)
     return "MOTION  " + dot() + "  TIDE PITCH  " + dot() + "  B";

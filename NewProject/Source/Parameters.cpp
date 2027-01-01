@@ -215,6 +215,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   params.push_back(std::make_unique<juce::AudioParameterBool>(
       "WANDER_ENV", "Wander Filter Env", false));
 
+  // Appended last: the output trim, after the tape. DRIVE is a tone control
+  // and the tape's MIX adds level on top of it, so without this there is no
+  // way to match one preset's loudness to another's or to trim the
+  // instrument. Unity is the default and the middle of its range, so a preset
+  // that says nothing about it is unchanged.
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "MASTER", "Master",
+      juce::NormalisableRange<float>(minMasterDecibels, maxMasterDecibels),
+      0.0f));
+
   return {params.begin(), params.end()};
 }
 

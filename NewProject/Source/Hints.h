@@ -158,6 +158,8 @@ inline juce::String hintFor(juce::String id) {
       {"VEL_FILTER", "How much the force of your keypress changes the "
                      "brightness. Harder hits sound brighter."},
       {"DRIVE", "Warms up and thickens the sound with gentle distortion."},
+      {"MASTER", "The overall loudness, after everything else. Use it to make "
+                 "one sound sit at the same level as another."},
 
       // presets
       {"PRESET_PREV", "Go to the previous preset."},
@@ -183,7 +185,8 @@ enum FlowStage : int {
   flowMix = 32,
   flowDrive = 64,
   flowTape = 128,
-  flowFerment = 256
+  flowFerment = 256,
+  flowMaster = 512
 };
 
 /** The stages a control acts on, so the footer can light them up while the
@@ -239,6 +242,9 @@ inline int flowStagesFor(juce::String id) {
 
   if (id.startsWith("TAPE_"))
     return flowTape;
+
+  if (id == "MASTER")
+    return flowMaster;
 
   return 0;
 }

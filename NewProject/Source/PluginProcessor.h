@@ -101,6 +101,7 @@ private:
                                       const juce::String &waveId);
   static LayerSettings readLayerSettings(const LayerParameters &);
   void applyDrive(juce::AudioBuffer<float> &buffer);
+  void applyMaster(juce::AudioBuffer<float> &buffer);
 
   std::array<LayerParameters, 2> layerParameters;
   std::atomic<float> *mixParameter = nullptr;
@@ -121,6 +122,7 @@ private:
   std::atomic<float> *voiceModeParameter = nullptr;
   std::atomic<float> *glideParameter = nullptr;
   std::atomic<float> *driveParameter = nullptr;
+  std::atomic<float> *masterParameter = nullptr;
   std::atomic<float> *tidePitchParameter = nullptr;
   std::atomic<float> *fermentParameter = nullptr;
   std::atomic<float> *fermentTimeParameter = nullptr;
@@ -136,6 +138,7 @@ private:
   std::atomic<float> *tapeFreezeParameter = nullptr;
 
   juce::SmoothedValue<float> driveSmoothed;
+  juce::SmoothedValue<float> masterSmoothed;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DustySynthAudioProcessor)
 };

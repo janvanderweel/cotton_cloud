@@ -32,6 +32,13 @@ inline constexpr float defaultFermentSeconds = 8.0f;
 /** Longest glide time. */
 inline constexpr float maxGlideSeconds = 2.0f;
 
+/** How far the output trim reaches, in decibels. Symmetric, so unity sits in
+    the middle of the track and a glance says whether a preset is trimmed up or
+    down. The factory bank spans about 14 dB between its quietest and loudest
+    preset, so 12 either way is enough to match them with room to spare. */
+inline constexpr float minMasterDecibels = -12.0f;
+inline constexpr float maxMasterDecibels = 12.0f;
+
 /** Oscillator shape names, in parameter order (see
     DustyOscillator::Waveform). New shapes go at the end so saved projects
     and presets keep their sound. */
