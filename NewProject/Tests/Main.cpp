@@ -349,6 +349,214 @@ public:
 };
 
 //==============================================================================
+class EnvelopeTests : public juce::UnitTest {
+public:
+  EnvelopeTests() : juce::UnitTest("AnalogEnvelope", "Dusty") {}
+
+  void runTest() override {
+    constexpr double sampleRate = 48000.0;
+
+    /** Runs an envelope from its note on, holds for `holdSeconds`, lets go,
+        and returns every sample of the whole thing. */
+    auto play = [&](juce::ADSR::Parameters parameters, double holdSeconds,
+                    double tailSeconds) {
+      AnalogEnvelope envelope;
+      envelope.setSampleRate(sampleRate);
+      envelope.setParameters(parameters);
+      envelope.reset();
+      envelope.noteOn();
+
+      std::vector<float> values;
+      const auto held = (size_t)(holdSeconds * sampleRate);
+      const auto tail = (size_t)(tailSeconds * sampleRate);
+      values.reserve(held + tail);
+
+      for (size_t i = 0; i < held; ++i)
+        values.push_back(envelope.getNextSample());
+
+      envelope.noteOff();
+
+      for (size_t i = 0; i < tail; ++i)
+        values.push_back(envelope.getNextSample());
+
+      return values;
+    };
+
+    beginTest("the attack reaches full level in its own time");
+    {
+      const auto values = play({0.5f, 0.1f, 1.0f, 0.1f}, 1.0, 0.2);
+
+      const auto atAttackEnd = values[(size_t)(0.5 * sampleRate) - 1];
+      const auto halfWay = values[(size_t)(0.25 * sampleRate)];
+
+      expect(atAttackEnd > 0.99f,
+             "full level by the end of the attack: " +
+                 juce::String(atAttackEnd));
+
+      // a straight line would be at 0.5 half way; the curve is ahead of it
+      expect(halfWay > 0.6f && halfWay < 0.8f,
+             "the attack curves, fast first then easing: " +
+                 juce::String(halfWay));
+    }
+
+    beginTest("the release falls away exponentially, not in a straight line");
+    {
+      // full sustain, so the release starts from 1 whatever the decay does
+      const auto values = play({0.01f, 0.05f, 1.0f, 2.0f}, 1.0, 2.5);
+      const auto releaseStart = (size_t)(1.0 * sampleRate);
+
+      auto atReleaseTime = [&](double seconds) {
+        return values[releaseStart + (size_t)(seconds * sampleRate)];
+      };
+
+      const auto quarter = atReleaseTime(0.5);
+      const auto half = atReleaseTime(1.0);
+
+      logMessage("release at 1/4: " + juce::String(quarter) + ", at 1/2: " +
+                 juce::String(half));
+
+      // a linear release would read 0.75 and 0.5 at these points
+      expect(quarter < 0.5f,
+             "a quarter through the release it is already well down: " +
+                 juce::String(quarter));
+      expect(half < 0.15f,
+             "half way through it is nearly gone: " + juce::String(half));
+
+      // each halving takes about as long as the one before it, which is what
+      // makes it an exponential rather than just a bent line
+      auto timeToFall = [&](float from, float to) {
+        size_t start = 0, end = 0;
+
+        for (size_t i = releaseStart; i < values.size(); ++i) {
+          if (start == 0 && values[i] <= from)
+            start = i;
+
+          if (start != 0 && values[i] <= to) {
+            end = i;
+            break;
+          }
+        }
+
+        return end > start ? end - start : 0;
+      };
+
+      const auto firstHalving = timeToFall(0.8f, 0.4f);
+      const auto secondHalving = timeToFall(0.4f, 0.2f);
+
+      expect(firstHalving > 0 && secondHalving > 0);
+      const auto ratio = (double)secondHalving / (double)firstHalving;
+      logMessage("halving times " + juce::String((int)firstHalving) + " and " +
+                 juce::String((int)secondHalving) + ", ratio " +
+                 juce::String(ratio));
+      expect(ratio > 0.8 && ratio < 1.25,
+             "successive halvings take a similar time: " + juce::String(ratio));
+    }
+
+    beginTest("the release ends within its own time, and the note is done");
+    {
+      AnalogEnvelope envelope;
+      envelope.setSampleRate(sampleRate);
+      envelope.setParameters({0.01f, 0.05f, 1.0f, 2.0f});
+      envelope.reset();
+      envelope.noteOn();
+
+      for (size_t i = 0; i < (size_t)(1.0 * sampleRate); ++i)
+        envelope.getNextSample();
+
+      envelope.noteOff();
+      expect(envelope.isActive());
+
+      size_t samples = 0;
+
+      while (envelope.isActive() && samples < (size_t)(6.0 * sampleRate)) {
+        envelope.getNextSample();
+        ++samples;
+      }
+
+      const auto seconds = (double)samples / sampleRate;
+      logMessage("release took " + juce::String(seconds) + " s");
+
+      expect(!envelope.isActive(), "the envelope finishes, so the voice can");
+      expect(seconds <= 2.05,
+             "and within the release time, so the reported tail holds: " +
+                 juce::String(seconds));
+    }
+
+    beginTest("a note let go early fades faster than the release time");
+    {
+      // let go a tenth of the way into a long attack, so the envelope is low
+      AnalogEnvelope envelope;
+      envelope.setSampleRate(sampleRate);
+      envelope.setParameters({2.0f, 0.05f, 1.0f, 2.0f});
+      envelope.reset();
+      envelope.noteOn();
+
+      for (size_t i = 0; i < (size_t)(0.2 * sampleRate); ++i)
+        envelope.getNextSample();
+
+      envelope.noteOff();
+
+      size_t samples = 0;
+
+      while (envelope.isActive() && samples < (size_t)(6.0 * sampleRate)) {
+        envelope.getNextSample();
+        ++samples;
+      }
+
+      const auto seconds = (double)samples / sampleRate;
+      logMessage("a quiet note released in " + juce::String(seconds) + " s");
+      expect(seconds < 1.6, "it does not drag out the full release: " +
+                                juce::String(seconds));
+    }
+
+    beginTest("full sustain holds, and no sustain falls silent but stays on");
+    {
+      const auto held = play({0.01f, 0.2f, 1.0f, 0.1f}, 1.0, 0.0);
+      expect(held.back() > 0.99f,
+             "at full sustain the decay does nothing: " +
+                 juce::String(held.back()));
+
+      AnalogEnvelope envelope;
+      envelope.setSampleRate(sampleRate);
+      envelope.setParameters({0.01f, 0.2f, 0.0f, 0.5f});
+      envelope.reset();
+      envelope.noteOn();
+
+      for (size_t i = 0; i < (size_t)(1.0 * sampleRate); ++i)
+        envelope.getNextSample();
+
+      // a plucked sound is silent but its voice is still held by the key,
+      // which is how juce::ADSR behaved and what voice stealing expects
+      expect(envelope.getNextSample() == 0.0f);
+      expect(envelope.isActive());
+    }
+
+    beginTest("the shapes the editor draws agree with the stages");
+    {
+      expectWithinAbsoluteError(AnalogEnvelope::attackShape(0.0f), 0.0f,
+                                1.0e-5f);
+      expectWithinAbsoluteError(AnalogEnvelope::attackShape(1.0f), 1.0f,
+                                1.0e-5f);
+      expectWithinAbsoluteError(AnalogEnvelope::fallShape(0.0f), 1.0f,
+                                1.0e-5f);
+      expectWithinAbsoluteError(AnalogEnvelope::fallShape(1.0f), 0.0f,
+                                1.0e-5f);
+
+      // both run one way only, so the drawing never doubles back
+      for (int i = 1; i <= 32; ++i) {
+        const auto position = (float)i / 32.0f;
+        const auto previous = (float)(i - 1) / 32.0f;
+
+        expect(AnalogEnvelope::attackShape(position) >
+               AnalogEnvelope::attackShape(previous));
+        expect(AnalogEnvelope::fallShape(position) <
+               AnalogEnvelope::fallShape(previous));
+      }
+    }
+  }
+};
+
+//==============================================================================
 class OvertoneTests : public juce::UnitTest {
 public:
   OvertoneTests() : juce::UnitTest("OvertoneGenerator", "Dusty") {}
@@ -2424,6 +2632,74 @@ public:
       expect(cleared.second < 0.1f, "the clear does not click: " + juce::String(cleared.second));
     }
 
+    beginTest("the wobble wavers the two channels apart, and only when it is up");
+    {
+      // A mono signal in: whatever difference comes out is the wobble's
+      // doing. Each channel reads the loop at its own point in the wow and
+      // flutter, so the tape spreads instead of staying in the centre.
+      auto stereoDifference = [&](float wobble) {
+        dusty::TapeMemory tape;
+        tape.prepare(sampleRate, 2);
+
+        dusty::TapeMemory::Settings settings;
+        settings.loopSeconds = 0.5;
+        settings.mix = 1.0f;
+        settings.age = 0.0f;
+        settings.wobble = wobble;
+
+        const auto input = noise((size_t)(4.0 * sampleRate), 0.3f, 11);
+
+        double sideSum = 0.0;
+        double midSum = 0.0;
+        size_t counted = 0;
+        bool finite = true;
+
+        for (size_t start = 0; start < input.size(); start += 512) {
+          const int length = (int)std::min<size_t>(512, input.size() - start);
+          juce::AudioBuffer<float> buffer(2, length);
+
+          for (int i = 0; i < length; ++i) {
+            buffer.setSample(0, i, input[start + (size_t)i]);
+            buffer.setSample(1, i, input[start + (size_t)i]);
+          }
+
+          tape.process(buffer, settings);
+
+          // the first loop is the dry signal only; measure once the tape
+          // has something to play back
+          if ((double)start / sampleRate < 1.0)
+            continue;
+
+          for (int i = 0; i < length; ++i) {
+            const auto left = buffer.getSample(0, i);
+            const auto right = buffer.getSample(1, i);
+
+            finite = finite && std::isfinite(left) && std::isfinite(right);
+            sideSum += 0.25 * (double)(left - right) * (left - right);
+            midSum += 0.25 * (double)(left + right) * (left + right);
+            ++counted;
+          }
+        }
+
+        expect(finite);
+        expect(counted > 0);
+        return std::sqrt(sideSum / (double)counted) /
+               juce::jmax(1.0e-9, std::sqrt(midSum / (double)counted));
+      };
+
+      const auto still = stereoDifference(0.0f);
+      const auto wavering = stereoDifference(0.8f);
+
+      logMessage("side/mid at wobble 0: " + juce::String(still) +
+                 ", at 0.8: " + juce::String(wavering));
+
+      expect(still < 1.0e-6,
+             "with no wobble the two channels stay identical: " +
+                 juce::String(still));
+      expect(wavering > 0.05,
+             "the wobble pushes the channels apart: " + juce::String(wavering));
+    }
+
     beginTest("loud sound, full wobble and loop changes stay finite and bounded");
     {
       dusty::TapeMemory tape;
@@ -2468,6 +2744,7 @@ public:
 EngineTests engineTests;
 TapeMemoryTests tapeMemoryTests;
 MixModulatorTests mixModulatorTests;
+EnvelopeTests envelopeTests;
 OvertoneTests overtoneTests;
 VoiceTests voiceTests;
 PresetTests presetTests;
