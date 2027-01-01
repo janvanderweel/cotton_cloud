@@ -924,6 +924,47 @@ public:
     constexpr juce::int64 wanderSeedA = 0x5eed1;
     constexpr juce::int64 wanderSeedB = 0x5eed2;
 
+    beginTest("glide already applies in poly mode, from the last note played");
+    {
+      // POLY is the Rig's default: no setMono call anywhere in it
+      Rig rig(4242);
+      LayerSettings sine;
+      sine.waveform = DustyOscillator::sine;
+      sine.attack = 0.001f;
+      sine.release = 0.01f;
+      sine.cutoff = 20000.0f;
+      sine.resonance = 0.0f;
+      rig.voice->updateLayer(0, sine);
+      rig.voice->updateLayer(1, sine);
+
+      GlideContext glide;
+      glide.timeSeconds = 0.4f;
+      rig.voice->setGlideContext(&glide);
+
+      juce::MidiBuffer midi;
+      juce::AudioBuffer<float> out(2, (int)(0.3 * sampleRate));
+
+      // A3, 220 Hz, then let it go
+      rig.synth.noteOn(1, 57, 1.0f);
+      out.clear();
+      rig.synth.renderNextBlock(out, midi, 0, out.getNumSamples());
+      rig.synth.noteOff(1, 57, 1.0f, false);
+
+      // A4, 440 Hz. If glide is live it starts an octave down and climbs.
+      rig.synth.noteOn(1, 69, 1.0f);
+      juce::AudioBuffer<float> second(2, (int)(0.1 * sampleRate));
+      second.clear();
+      rig.synth.renderNextBlock(second, midi, 0, second.getNumSamples());
+
+      const auto atStart = (double)risingCrossings(second, 0) / 0.1;
+      logMessage("a poly note after A3 starts at " + juce::String(atStart) +
+                 " Hz, where A4 alone would be 440");
+
+      expect(atStart < 330.0,
+             "the note begins below its own pitch, so glide is live in poly: " +
+                 juce::String(atStart));
+    }
+
     beginTest("the bend range sets how far the wheel bends");
     {
       // a held note, bent fully up, at two ranges: the pitch should differ by

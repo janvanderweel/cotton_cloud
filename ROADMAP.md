@@ -189,12 +189,28 @@ the same columns.
       player most wants to animate. Print the destination on the panel or in the
       hint.
 
-- [ ] **1.3 Poly glide.** GLIDE currently applies in MONO only, although
-      `Layer::glideOffsetSemitones` and `glideSamplesLeft` already run per layer
-      per voice. Let a poly note glide from the note it replaced.
-      *Files:* `Source/SynthVoice.cpp`.
-      *Note:* decide the source note for a voice with no predecessor (no glide
-      is the safe answer).
+- [x] **1.3 Poly glide: closed, it already worked.** `SynthVoice::startNote`
+      calls `startGlide` from the shared `GlideContext::lastFrequency`
+      whatever the voice mode, so a poly note has always glided from the note
+      played before it. Measured: with GLIDE at 0.4 s, a note after A3 starts at
+      240 Hz where A4 alone would be 440. A test now records that, so it cannot
+      quietly regress.
+
+      The review was wrong to call glide mono-only, and so was this item.
+      README was right: it says "Glide slides from the previous note" without
+      restricting that to mono.
+
+      *The real design question, looked at and left alone:* the glide source is
+      one shared last-frequency, not one per voice. In a chord, each note
+      therefore glides from the previous note of that chord rather than from
+      what its own voice played before. Moving the memory into the voice would
+      clean up chords but make melodies worse: with 12 voices each note lands on
+      a different one, so it would glide from whatever that voice played several
+      notes ago. Shared gives intuitive melodic glide and odd chords; per-voice
+      gives clean chords and stale melodic glide. For an instrument that aims to
+      be predictable, melodic glide matters more, and glide with a chord is rare
+      (only ACID LINE and MINI LEAD use glide, and both are mono). Revisit only
+      if someone complains about chords swooping.
 
 - [ ] **1.4 More voices, and unison.** `dusty::numVoices` is 8; a long-release
       pad through the tape runs out. Raise it to **12**, then give MONO a
