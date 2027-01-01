@@ -167,12 +167,12 @@ const std::vector<FactoryPreset> &factoryPresets() {
     {"KEYS & PLUCKS", "PLUCK SWEEP",
      {
       // a held note keeps ringing; only the filter plucks
-      {"WAVE_A", 2.0f}, {"ATTACK", 0.005f}, {"DECAY", 1.2f},
+      {"WAVE_A", 2.0f}, {"ATTACK", 0.01f}, {"DECAY", 1.2f},
       {"SUSTAIN", 0.6f}, {"RELEASE", 0.6f}, {"FILTER_ATK", 0.01f},
       {"FILTER_DCY", 0.25f}, {"FILTER_SUS", 0.0f}, {"FILTER_REL", 0.3f},
       {"CUTOFF", 480.0f}, {"RESONANCE", 0.35f}, {"FILTER_ENV", 0.7f},
       {"KEY_TRACK", 0.6f}, {"OVERTONE", 0.15f}, {"PAN", -0.25f},
-      {"WAVE_B", 5.0f}, {"ATTACK_B", 0.005f}, {"DECAY_B", 1.0f},
+      {"WAVE_B", 5.0f}, {"ATTACK_B", 0.01f}, {"DECAY_B", 1.0f},
       {"SUSTAIN_B", 0.5f}, {"RELEASE_B", 0.5f}, {"FILTER_ATK_B", 0.01f},
       {"FILTER_DCY_B", 0.18f}, {"FILTER_SUS_B", 0.0f}, {"FILTER_REL_B", 0.2f},
       {"CUTOFF_B", 700.0f}, {"RESONANCE_B", 0.3f}, {"FILTER_ENV_B", 0.65f},
@@ -196,12 +196,12 @@ const std::vector<FactoryPreset> &factoryPresets() {
       // the amp holds while the filter snaps shut: the squelch is the
       // filter envelope, not the volume
       {"ATTACK", 0.01f}, {"DECAY", 0.3f}, {"SUSTAIN", 0.8f},
-      {"RELEASE", 0.12f}, {"FILTER_ATK", 0.005f}, {"FILTER_DCY", 0.18f},
+      {"RELEASE", 0.12f}, {"FILTER_ATK", 0.01f}, {"FILTER_DCY", 0.18f},
       {"FILTER_SUS", 0.05f}, {"FILTER_REL", 0.1f}, {"CUTOFF", 300.0f},
       {"RESONANCE", 0.72f}, {"FILTER_ENV", 0.7f}, {"KEY_TRACK", 0.3f},
       {"OVERTONE", 0.3f}, {"OVERTONE_BRIGHT", 0.65f}, {"NOISE", 0.03f},
       {"WAVE_B", 3.0f}, {"ATTACK_B", 0.01f}, {"DECAY_B", 0.25f},
-      {"SUSTAIN_B", 0.7f}, {"RELEASE_B", 0.1f}, {"FILTER_ATK_B", 0.005f},
+      {"SUSTAIN_B", 0.7f}, {"RELEASE_B", 0.1f}, {"FILTER_ATK_B", 0.01f},
       {"FILTER_DCY_B", 0.14f}, {"FILTER_SUS_B", 0.0f}, {"FILTER_REL_B", 0.1f},
       {"CUTOFF_B", 500.0f}, {"RESONANCE_B", 0.5f}, {"FILTER_ENV_B", 0.6f},
       {"OVERTONE_B", 0.12f}, {"OVERTONE_COUNT_B", 4.0f}, {"NOISE_B", 0.02f},
