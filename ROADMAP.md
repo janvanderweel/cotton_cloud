@@ -46,43 +46,58 @@ before phases 1, 2 and 4 add controls to it, and each new control is placed
 once. Do the three layout items as one pass, not three, since they all reflow
 the same columns.
 
-- [ ] **0.1 Analog-style envelopes.** `Layer::adsr` and `Layer::filterAdsr` are
+- [x] **0.1 Analog-style envelopes.** `Layer::adsr` and `Layer::filterAdsr` were
       `juce::ADSR`, whose segments are linear; a linear decay and release is the
-      main reason a warm patch still reads as digital. Replace with an
-      exponential-segment envelope (decay and release first, attack optionally
-      left linear-ish).
-      *Files:* `Source/SynthVoice.h`, `Source/SynthVoice.cpp`.
+      main reason a warm patch still reads as digital. Replaced by
+      `AnalogEnvelope` in `Source/SynthVoice.h`: one-poles heading for a target
+      past the end of each stage, keeping the part of the juce::ADSR interface
+      the voice used so no call site changed.
+      *Files:* `Source/SynthVoice.h`, `Source/PluginEditor.cpp`,
+      `Tests/Main.cpp`.
       *Risk:* alters the feel of every preset. Accepted as a breaking change; the
       bank is rebuilt in phase 5.
-      *Done when:* a 2 s release tail measures as a decaying exponential and the
-      envelope drawing in the editor matches the new curve.
+      *Measured:* a 2 s release falls to 0.12 at a quarter of the way through
+      and 0.014 at half (a straight line would read 0.75 and 0.5), successive
+      halvings take 7812 and 7809 samples, and it finishes in 2.0006 s so the
+      reported tail still holds. A note let go a tenth into a 2 s attack fades
+      in 1.59 s rather than 2.
 
-- [ ] **0.2 Raise the ladder drive.** `juce::dsp::LadderFilter`'s constructor
-      sets `setDrive(1.2)` and the code never changes it, so every layer runs at
-      the same mild saturation regardless of how hard it is played or how much
-      resonance is dialled in. Warmth in a subtractive voice lives in the filter
-      non-linearity, so this is the lever: raise the resting drive, and let
-      resonance and note level push it further.
+- [x] **0.2 Resonance drives the ladder.** `juce::dsp::LadderFilter` rests at 1.2
+      and the code never moved it, so the filter behaved the same however it was
+      played. Resonance now pushes the drive to 2.6.
       *Files:* `Source/SynthVoice.cpp`.
-      *Note:* JUCE already compensates level for drive
-      (`gain = drive^-2.642 * 0.6103 + 0.3903`), so raising drive does not
-      simply make the layer louder, but check the overtone level compensation
-      and the preset loudness audit anyway. A correction to the review: drive
-      was described as sitting at unity, which was wrong; it sits at 1.2.
+      *Decision, against what this item first said:* the resting drive stays at
+      JUCE's 1.2. Most of the overtone stack passes through this filter, so
+      saturating it at rest muddies the texture engine. Measured on the wander
+      texture test, a resting drive of 1.6 cut the wander's effect on brightness
+      by about a third (1.12 to 1.07) and added a level-dependent movement
+      nothing asked for (1.016 to 1.022); at 1.2 both figures match the old
+      engine exactly. Velocity stays out of it, because VEL FILTER is the
+      player's own velocity-to-filter control and a second hidden velocity path
+      would make the response harder to predict.
+      *Also a correction to the review:* drive was described as sitting at
+      unity, which was wrong; JUCE's constructor sets it to 1.2.
 
-- [ ] **0.3 Decorrelate the tape wobble.** In `TapeMemory::process` the wow and
-      flutter `motion` is computed outside the channel loop, so L and R waver
-      together and the tape sits centred. Give each channel its own wow,
-      second-wow and flutter phase (offset, not independent rates).
-      *Files:* `Source/TapeMemory.h`.
-      *Done when:* a frozen mono drone with WOBBLE up reads as wide rather than
-      centred.
+- [x] **0.3 Decorrelate the tape wobble.** In `TapeMemory::process` the wow and
+      flutter displacement was computed outside the channel loop, so L and R
+      wavered together and the tape sat centred. Each channel now has its own
+      offset into the wow, second wow and flutter, deliberately not half a cycle
+      so the channels do not simply mirror.
+      *Files:* `Source/TapeMemory.h`, `Tests/Main.cpp`.
+      *Measured:* with a mono signal in, the side-to-mid ratio of the returning
+      loop is 0 at WOBBLE 0 and 0.32 at 0.8.
 
-- [ ] **0.4 Keep the bank playable, do not re-voice it.** The presets will sound
-      different after 0.1 and that is expected. Fix only a preset that becomes
-      silent, deafening or obviously broken, so the bank stays usable as a test
-      bed. Proper re-voicing happens once, in phase 5.
-      *Files:* `Source/PresetManager.cpp`, `Tests/Main.cpp`.
+- [x] **0.4 Keep the bank playable, do not re-voice it.** The presets sound
+      different after 0.1 and that is expected. All 31 stay inside the audit
+      limits (rms -36..-6 dB, peak < 3 dB): the loudest is FROZEN DRONE at
+      -9.5 dB rms and the quietest VOWEL DRIFT at -23.4 dB, with WAH GUITAR's
+      -1.4 dB the highest peak. Nothing went silent or loud enough to need a
+      repair, so none was made. Proper re-voicing happens once, in phase 5.
+      *Incidental fix:* PLUCK SWEEP's ATTACK/ATTACK_B and ACID LINE's
+      FILTER_ATK/FILTER_ATK_B were 0.005 s against a 0.01 s parameter floor, so
+      they were clamped on load and the debug jassert in `PresetManager` fired
+      76 times a run, which would have hidden a real mistake. Raised to the
+      floor they were already getting. This predates the branch.
 
 - [ ] **0.5 Reorder the columns to match the printed flow.** The footer says
       `OSC + TEXTURE → FILTER → AMP → …`, but the columns run
