@@ -129,6 +129,7 @@ private:
   std::atomic<float> *masterParameter = nullptr;
   std::atomic<float> *bendRangeParameter = nullptr;
   std::atomic<float> *swayParameter = nullptr;
+  std::atomic<float> *mixModeParameter = nullptr;
   std::atomic<float> *tidePitchParameter = nullptr;
   std::atomic<float> *fermentParameter = nullptr;
   std::atomic<float> *fermentTimeParameter = nullptr;

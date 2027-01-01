@@ -168,6 +168,8 @@ inline juce::String hintFor(juce::String id) {
                      "note, up or down."},
       {"SWAY", "Lets the slow movement walk the two layers across the stereo "
                "picture, each one the opposite way."},
+      {"MIX_MODE", "What the far end of the fader gives you: layer B on its "
+                   "own, or the two layers multiplied into a bell-like ring."},
 
       // presets
       {"PRESET_PREV", "Go to the previous preset."},
@@ -238,6 +240,9 @@ inline int flowStagesFor(juce::String id) {
 
   if (id == "SWAY")
     return flowPan;
+
+  if (id == "MIX_MODE")
+    return flowMix;
 
   if (id == "DRIVE")
     return flowDrive;

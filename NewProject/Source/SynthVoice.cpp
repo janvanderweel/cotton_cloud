@@ -707,6 +707,7 @@ void SynthVoice::prepareToPlay(double newSampleRate, int samplesPerBlock,
   syncFraction.assign((size_t)maxBlockSize, -1.0f);
   mainEnvCurve.assign((size_t)maxBlockSize, 1.0f);
   mixCurve.assign((size_t)maxBlockSize, 0.5f);
+  masterSignal.assign((size_t)maxBlockSize, 0.0f);
 
   // room for the ferment's pitch waver, which delays by up to 5 ms
   for (auto &line : driftLines)
@@ -892,6 +893,14 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
           numSamples);
 
     layer.adsr.applyEnvelopeToBuffer(layerBuffer, 0, numSamples);
+
+    // layer A's finished signal, which RING multiplies layer B by. Taken
+    // before pan and the blend, so it is the layer itself rather than its
+    // share of the output.
+    if (isMaster && mixMode == dusty::mixModeRing)
+      std::copy(layerBuffer.getReadPointer(0),
+                layerBuffer.getReadPointer(0) + numSamples,
+                masterSignal.begin());
     const float velocityGain =
         1.0f - velocityAmplitudeSensitivity * (1.0f - noteVelocity);
     layerBuffer.applyGain(0, numSamples, velocityGain);
@@ -927,13 +936,23 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
       const auto *src = layerBuffer.getReadPointer(channel);
       auto *dst = synthBuffer.getWritePointer(channel);
 
+      // In RING the fader runs from layer A alone to the two layers
+      // multiplied, so layer B reaches the output only through the product.
+      // Layer A fades out across the fader exactly as it does in BLEND, which
+      // is what keeps the fader meaning one thing in both modes.
+      const bool ringing = mixMode == dusty::mixModeRing && layerIndex == 1;
+
       for (int sample = 0; sample < numSamples; ++sample) {
         const float t = (float)sample * tStep;
         const float pan = panStart + panDelta * t;
         const float blend = mixCurve[(size_t)sample];
         const float gain = (layerIndex == 0) ? 1.0f - blend : blend;
+        const float source =
+            ringing ? masterSignal[(size_t)sample] * src[sample] *
+                          dusty::ringMakeUp
+                    : src[sample];
 
-        dst[sample] += src[sample] * (gain * pan);
+        dst[sample] += source * (gain * pan);
       }
     }
 

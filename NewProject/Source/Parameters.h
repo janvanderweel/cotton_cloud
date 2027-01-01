@@ -42,6 +42,25 @@ inline constexpr float maxGlideSeconds = 2.0f;
 inline constexpr float minMasterDecibels = -12.0f;
 inline constexpr float maxMasterDecibels = 12.0f;
 
+/** What the far end of the A/B fader means.
+
+    BLEND is the crossfade the instrument has always had: the fader runs from
+    layer A alone to layer B alone. RING runs from layer A alone to the two
+    layers multiplied together, which is where the inharmonic, bell-like and
+    clangorous sounds live. The fader keeps one meaning either way, "how much
+    of the other layer's influence", so the LFO on the mix gains a new
+    behaviour without a new control.
+
+    The consequence of RING, accepted deliberately: layer B is never heard on
+    its own there. It is only ever a modulator. New modes go on the end. */
+enum MixMode : int { mixModeBlend = 0, mixModeRing, numMixModes };
+
+inline juce::StringArray mixModeLabels() { return {"BLEND", "RING"}; }
+
+/** How much the ring product is lifted to sit at a comparable level to the
+    blend. Two signals multiplied land far quieter than either alone. */
+inline constexpr float ringMakeUp = 1.9f;
+
 /** THICK runs this many detuned copies either side of a layer's oscillator,
     so the layer sounds as numThickCopies * 2 + 1 oscillators in total. One
     copy each side keeps the centre pitch true and is enough for warmth; the

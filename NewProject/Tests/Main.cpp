@@ -943,6 +943,132 @@ public:
     constexpr juce::int64 wanderSeedA = 0x5eed1;
     constexpr juce::int64 wanderSeedB = 0x5eed2;
 
+    beginTest("RING multiplies the layers, and MIX is untouched by it");
+    {
+      // two layers a fifth apart: blended they are two tones, ringed they are
+      // the sum and difference instead
+      auto renderMode = [&](int mode, float mix) {
+        Rig rig(4001);
+        LayerSettings a;
+        a.waveform = DustyOscillator::sine;
+        a.attack = 0.001f;
+        a.sustain = 1.0f;
+        a.cutoff = 20000.0f;
+        a.resonance = 0.0f;
+
+        LayerSettings b = a;
+        b.tune = 7; // a fifth up
+
+        rig.voice->setMixMode(mode);
+        rig.voice->updateLayer(0, a);
+        rig.voice->updateLayer(1, b);
+        rig.voice->setMixModulation(mix, 0.0f, 0.0f, 0.0, 0.0);
+        rig.queue(juce::MidiMessage::noteOn(1, 57, 0.8f));
+        return rig.render((int)(1.0 * sampleRate), 512);
+      };
+
+      auto energyAt = [&](const juce::AudioBuffer<float> &buffer,
+                          double frequency) {
+        const double w = juce::MathConstants<double>::twoPi * frequency /
+                         sampleRate;
+        const double coeff = 2.0 * std::cos(w);
+        double s1 = 0.0, s2 = 0.0;
+        const int from = (int)(0.2 * sampleRate);
+
+        for (int i = from; i < buffer.getNumSamples(); ++i) {
+          const double s = (double)buffer.getSample(0, i) + coeff * s1 - s2;
+          s2 = s1;
+          s1 = s;
+        }
+
+        return std::sqrt(s1 * s1 + s2 * s2 - coeff * s1 * s2) /
+               (double)(buffer.getNumSamples() - from);
+      };
+
+      // A3 is 220 Hz, a fifth up is 329.6; ring gives 109.6 and 549.6
+      const auto blended = renderMode(dusty::mixModeBlend, 1.0f);
+      const auto ringed = renderMode(dusty::mixModeRing, 1.0f);
+
+      const auto blendedFifth = energyAt(blended, 329.6);
+      const auto ringedFifth = energyAt(ringed, 329.6);
+      const auto ringedDifference = energyAt(ringed, 109.6);
+      const auto blendedDifference = energyAt(blended, 109.6);
+
+      const auto blendedLevel = blended.getRMSLevel(
+          0, (int)(0.2 * sampleRate),
+          blended.getNumSamples() - (int)(0.2 * sampleRate));
+      const auto ringedLevel = ringed.getRMSLevel(
+          0, (int)(0.2 * sampleRate),
+          ringed.getNumSamples() - (int)(0.2 * sampleRate));
+
+      logMessage("at the fifth: " + juce::String(blendedFifth) + " blended, " +
+                 juce::String(ringedFifth) + " ringed; at the difference: " +
+                 juce::String(blendedDifference) + " blended, " +
+                 juce::String(ringedDifference) + " ringed");
+      logMessage("level blended " + juce::String(blendedLevel) + ", ringed " +
+                 juce::String(ringedLevel) + ", ratio " +
+                 juce::String(ringedLevel / blendedLevel));
+
+      // Two signals multiplied land far quieter than either alone, so the ring
+      // is lifted by dusty::ringMakeUp. Switching mode should not be a jump in
+      // level: within 3 dB on this pair of sines, which is what the constant
+      // was tuned against.
+      const auto levelRatio = ringedLevel / juce::jmax(1.0e-9f, blendedLevel);
+      expect(levelRatio > 0.71f && levelRatio < 1.41f,
+             "the two modes sit at a comparable level: " +
+                 juce::String(levelRatio));
+
+      // blended, the fader's far end is layer B, so its own pitch is there
+      expect(blendedFifth > 10.0 * blendedDifference,
+             "blended, the fifth sounds and the difference tone does not");
+
+      // ringed, neither original pitch survives: the sum and difference do
+      expect(ringedDifference > 5.0 * blendedDifference,
+             "ringed, a difference tone appears: " +
+                 juce::String(ringedDifference));
+      expect(ringedFifth < 0.5 * blendedFifth,
+             "and layer B's own pitch largely goes: " +
+                 juce::String(ringedFifth) + " against " +
+                 juce::String(blendedFifth));
+    }
+
+    beginTest("the fader's near end is layer A in either mode");
+    {
+      // the modes differ only at the far end, which is what keeps the fader
+      // meaning one thing
+      auto renderMode = [&](int mode) {
+        Rig rig(4002);
+        LayerSettings a;
+        a.waveform = DustyOscillator::sine;
+        a.attack = 0.001f;
+        a.sustain = 1.0f;
+        a.cutoff = 20000.0f;
+        a.resonance = 0.0f;
+
+        LayerSettings b = a;
+        b.tune = 7;
+
+        rig.voice->setMixMode(mode);
+        rig.voice->updateLayer(0, a);
+        rig.voice->updateLayer(1, b);
+        rig.voice->setMixModulation(0.0f, 0.0f, 0.0f, 0.0, 0.0); // layer A only
+        rig.queue(juce::MidiMessage::noteOn(1, 57, 0.8f));
+        return rig.render((int)(0.5 * sampleRate), 512);
+      };
+
+      const auto blended = renderMode(dusty::mixModeBlend);
+      const auto ringed = renderMode(dusty::mixModeRing);
+
+      float biggestDifference = 0.0f;
+
+      for (int i = 0; i < blended.getNumSamples(); ++i)
+        biggestDifference = juce::jmax(
+            biggestDifference,
+            std::abs(blended.getSample(0, i) - ringed.getSample(0, i)));
+
+      expectWithinAbsoluteError(biggestDifference, 0.0f, 1.0e-7f);
+    }
+
     beginTest("SUB adds weight an octave down, and nothing at zero");
     {
       auto spectrumAt = [&](float sub, int bin) {

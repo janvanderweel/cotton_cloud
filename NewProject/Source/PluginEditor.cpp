@@ -582,6 +582,17 @@ DustyEditorView::DustyEditorView(
     addAndMakeVisible(*rateModeSelector);
     updateRateMode();
 
+    // what the far end of the A/B fader means
+    auto *mixModeParameter = audioProcessor.apvts.getParameter("MIX_MODE");
+    jassert(mixModeParameter != nullptr);
+
+    mixModeSelector = std::make_unique<WaveSelector>(*mixModeParameter,
+                                                     dusty::mixModeLabels());
+    mixModeSelector->onContextMenu = [this] {
+      showMidiMenu(-1, -1, "MIX_MODE");
+    };
+    addAndMakeVisible(*mixModeSelector);
+
     auto *freezeParameter = audioProcessor.apvts.getParameter("TAPE_FREEZE");
     jassert(freezeParameter != nullptr);
 
@@ -686,6 +697,7 @@ DustyEditorView::DustyEditorView(
 
   registerHint(mixSlider, "MIX");
   registerHint(*rateModeSelector, "RATE_MODE");
+  registerHint(*mixModeSelector, "MIX_MODE");
   registerHint(*freezeSelector, "TAPE_FREEZE");
   registerHint(presetPrevButton, "PRESET_PREV");
   registerHint(presetNextButton, "PRESET_NEXT");
@@ -964,8 +976,11 @@ void DustyEditorView::resized() {
     groupCaptionRects[1] = {mixArea.getX(), panelTop + 4,
                             mixArea.getWidth(), 12};
 
-    mixARect = {x, panelTop + 24, 52, 14};
-    mixSliderRect = {x + 11, panelTop + 42, 30, totalHeight - 42 - 48};
+    mixModeRect = {x, panelTop + 22, columnWidths[mixColumn], 20};
+    mixModeSelector->setBounds(mixModeRect);
+
+    mixARect = {x, panelTop + 48, 52, 14};
+    mixSliderRect = {x + 11, panelTop + 66, 30, totalHeight - 66 - 48};
     mixBRect = {x, mixSliderRect.getBottom() + 2, 52, 14};
     mixValueRect = {x, mixBRect.getBottom() + 4, 52, 14};
     mixSlider.setBounds(mixSliderRect);
@@ -974,7 +989,7 @@ void DustyEditorView::resized() {
 
     // the depth slider's track is 4 px shorter at each end than the fader's,
     // so inset it to line the two tracks up
-    modNameRects[ModKnob::depth] = {depthX, panelTop + 24, 48, 14};
+    modNameRects[ModKnob::depth] = {depthX, mixARect.getY(), 48, 14};
     modKnobRects[ModKnob::depth] = {depthX + 9, mixSliderRect.getY() + 4, 30,
                        mixSliderRect.getHeight() - 8};
     modValueRects[ModKnob::depth] = {depthX, mixValueRect.getY(), 48, 14};

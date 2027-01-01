@@ -225,6 +225,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       juce::NormalisableRange<float>(minMasterDecibels, maxMasterDecibels),
       0.0f));
 
+  // MIX_MODE: what the far end of the A/B fader means.
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(
+      "MIX_MODE", "Mix Mode", mixModeLabels(), mixModeBlend));
+
   // SUB: a sine an octave below each layer. The overtone stack only reaches
   // upward (harmonics 2-7), so without this there is nothing anywhere in the
   // instrument below the fundamental.

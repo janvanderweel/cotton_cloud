@@ -432,6 +432,10 @@ public:
   /** Layer B restarts its cycle whenever layer A does. */
   void setSyncEnabled(bool shouldSync) { syncEnabled = shouldSync; }
 
+  /** What the far end of the A/B fader means: layer B on its own, or the two
+      layers multiplied together. See dusty::mixModeBlend. */
+  void setMixMode(int mode) { mixMode = mode; }
+
   void updateLayer(int layerIndex, const LayerSettings &settings);
   void setVelocitySensitivity(float amplitude, float filter);
   /** Pitch offset of layer B, in semitones, ramped across the block. */
@@ -579,6 +583,10 @@ private:
   std::vector<float> syncFraction; // per sample of the chunk, -1 = no wrap
   std::vector<float> mainEnvCurve; // the main layer's filter envelope
   std::vector<float> mixCurve;     // the A/B blend, per sample of the chunk
+  // Layer A's finished signal, kept so RING can multiply layer B by it. Every
+  // channel of a layer carries the same signal until pan, so one copy does.
+  std::vector<float> masterSignal;
+  int mixMode = dusty::mixModeBlend;
   double sampleRate = 44100.0;
   double bendRatio = 1.0;
   float bendRange = 2.0f;

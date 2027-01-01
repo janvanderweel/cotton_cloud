@@ -218,6 +218,8 @@ private:
 
   std::unique_ptr<WaveSelector> rateModeSelector;
   juce::Rectangle<int> rateModeRect;
+  std::unique_ptr<WaveSelector> mixModeSelector;
+  juce::Rectangle<int> mixModeRect;
 
   // the wander's three switches: what it is allowed to move
   static constexpr int numWanderSwitches = 3;

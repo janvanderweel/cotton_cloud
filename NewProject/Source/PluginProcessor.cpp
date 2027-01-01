@@ -63,6 +63,7 @@ DustySynthAudioProcessor::DustySynthAudioProcessor()
   masterParameter = find("MASTER");
   bendRangeParameter = find("BEND_RANGE");
   swayParameter = find("SWAY");
+  mixModeParameter = find("MIX_MODE");
   tidePitchParameter = find("TIDE_PITCH");
   fermentParameter = find("FERMENT");
   fermentTimeParameter = find("FERMENT_TIME");
@@ -294,6 +295,8 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   // knob at zero
   const float tidePitch = tidePitchParameter->load();
   const float sway = swayParameter->load();
+  const int mixMode = juce::jlimit(0, dusty::numMixModes - 1,
+                                   juce::roundToInt(mixModeParameter->load()));
   const float mixSpread = mixSpreadParameter->load();
 
   for (int i = 0; i < synth.getNumVoices(); i++) {
@@ -345,6 +348,7 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
       voice->setMixModulation(frame.centre, frame.depth, frame.shape,
                               frame.startPhase, frame.endPhase);
       voice->setSyncEnabled(syncParameter->load() > 0.5f);
+      voice->setMixMode(mixMode);
     }
   }
 
