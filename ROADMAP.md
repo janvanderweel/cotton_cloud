@@ -351,8 +351,19 @@ The engine it describes does not exist until phases 0–4 land, so this is last.
       *Files:* `Source/PresetManager.cpp`, `Tests/Main.cpp`, the preset table in
       `README.md`.
 
-- [ ] **5.2 Update the documentation.** `README.md` and `claude.md` both describe
-      the current engine in detail, including the signal chain, the modulation
-      summary and the preset table. Bring them in line once the engine settles,
-      and refresh `ui-preview.png` (it already predates WANDER and the AMP/FILT
-      switch).
+- [x] **5.2 Update the documentation.** Done early, in phase 1, rather than
+      waiting: four user-facing features had landed without the docs following
+      (MASTER, the mod wheel and BEND, twelve voices, THICK), which is more
+      drift than is comfortable to carry.
+      README gained THICK, the exponential envelopes, resonance driving the
+      filter, twelve voices, the wheel and bend range, the tape's stereo
+      wobble, and MASTER. `claude.md` had drifted much further — it still
+      described four waveforms and knew nothing of WANDER, FERMENT, the tape or
+      the performance controls — so it was rewritten against the current
+      engine. `ui-preview.png` regenerated at the new 1506 px design width.
+      *One claim was wrong and is now fixed:* the README said presets written
+      before the filter had its own envelope "sound as they did". The migration
+      still copies the amp envelope across, but since the segments became
+      exponential they do not sound as they did.
+      *Still outstanding for phase 5:* the preset table, which phase 5.1
+      rewrites along with the bank itself.
