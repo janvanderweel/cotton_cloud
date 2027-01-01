@@ -924,6 +924,78 @@ public:
     constexpr juce::int64 wanderSeedA = 0x5eed1;
     constexpr juce::int64 wanderSeedB = 0x5eed2;
 
+    beginTest("the cost of a full set of voices, with everything switched on");
+    {
+      // Worst case by design: every voice held with a long release, full
+      // texture, noise, wander and a resonant filter. DUSTY_BENCH=1 prints the
+      // timing; the assertion is only that it is not absurdly slow, since a
+      // test machine's speed is not the point.
+      DustySynthesiser synth;
+
+      for (int i = 0; i < dusty::numVoices; ++i)
+        synth.addDustyVoice();
+
+      synth.addSound(new SynthSound());
+      synth.setCurrentPlaybackSampleRate(sampleRate);
+
+      for (int i = 0; i < synth.getNumVoices(); ++i)
+        if (auto *voice = dynamic_cast<SynthVoice *>(synth.getVoice(i))) {
+          voice->prepareToPlay(sampleRate, 512, 2);
+          voice->setRandomSeed(100 + i);
+
+          LayerSettings heavy;
+          heavy.waveform = DustyOscillator::saw;
+          heavy.attack = 0.01f;
+          heavy.release = dusty::maxEnvelopeSeconds;
+          heavy.sustain = 1.0f;
+          heavy.cutoff = 2000.0f;
+          heavy.resonance = 0.8f;
+          heavy.overtone = 1.0f;
+          heavy.overtoneCount = OvertoneGenerator::numPartials;
+          heavy.noise = 0.5f;
+          heavy.filterEnvelope = 0.5f;
+          voice->updateLayer(0, heavy);
+          voice->updateLayer(1, heavy);
+          voice->setWander(1.0f, dusty::minWanderSeconds, true, true, true);
+          voice->setFerment(0.8f, 8.0f);
+        }
+
+      // one note per voice, all held
+      for (int i = 0; i < dusty::numVoices; ++i)
+        synth.noteOn(1, 48 + i, 0.9f);
+
+      const int blockSize = 512;
+      const int seconds = 4;
+      const int blocks = (int)(seconds * sampleRate) / blockSize;
+
+      juce::AudioBuffer<float> block(2, blockSize);
+      juce::MidiBuffer midi;
+
+      const auto started = juce::Time::getHighResolutionTicks();
+
+      for (int i = 0; i < blocks; ++i) {
+        block.clear();
+        synth.renderNextBlock(block, midi, 0, blockSize);
+      }
+
+      const auto elapsed = juce::Time::highResolutionTicksToSeconds(
+          juce::Time::getHighResolutionTicks() - started);
+      const double audioSeconds = (double)(blocks * blockSize) / sampleRate;
+      const double realtimeFactor = audioSeconds / juce::jmax(1.0e-9, elapsed);
+
+      logMessage(juce::String(dusty::numVoices) + " voices, everything on: " +
+                 juce::String(elapsed, 3) + " s to render " +
+                 juce::String(audioSeconds, 1) + " s of audio (" +
+                 juce::String(realtimeFactor, 1) + "x realtime)");
+
+      // Release reaches about 19x on the development machine; a Debug build
+      // is roughly ten times slower, so the bar is only "keeps up at all".
+      // The figure in the log is the one that means anything.
+      expect(realtimeFactor > 1.2,
+             "a full set of voices keeps up with realtime: " +
+                 juce::String(realtimeFactor, 1) + "x");
+    }
+
     beginTest("glide already applies in poly mode, from the last note played");
     {
       // POLY is the Rig's default: no setMono call anywhere in it

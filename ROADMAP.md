@@ -212,14 +212,30 @@ the same columns.
       (only ACID LINE and MINI LEAD use glide, and both are mono). Revisit only
       if someone complains about chords swooping.
 
-- [ ] **1.4 More voices, and unison.** `dusty::numVoices` is 8; a long-release
-      pad through the tape runs out. Raise it to **12**, then give MONO a
-      voices-per-note count with a detune so leads can be thick.
-      *Files:* `Source/Parameters.h`, `Source/SynthVoice.cpp`,
-      `Source/PluginEditor.cpp` (VOICE column), header text ("8 VOICE").
-      *Done when:* CPU with the worst case (a 5 s release pad, full texture,
-      WANDER and tape) is measured and written down here. Only argue for 16 if
-      12 demonstrably runs out of voices in normal playing.
+- [x] **1.4a Twelve voices.** `dusty::numVoices` was 8, and a pad with a long
+      release heard through the tape ran out. Now 12, with the header label
+      derived from the constant rather than spelled "8 VOICE" in two places.
+      *Measured, as this item required before accepting the number:* twelve
+      voices all held, every layer at full texture, noise, resonance, a filter
+      envelope, WANDER on everything and FERMENT on, renders 4 s of audio in
+      0.211 s in a Release build. That is **18.9x realtime**, about 5% of one
+      core. A Debug build reaches 2.0x, which is why the test's assertion is
+      only "keeps up" and the log carries the real figure.
+      *On 16:* affordable at this cost (it would be about 14x), but this item
+      said to argue for it only if 12 demonstrably runs out in normal playing,
+      and it has not. Revisit if it does.
+
+- [ ] **1.4b Unison.** Give MONO a voices-per-note count with a detune, so
+      leads can be thick. Not started: it is the one genuinely structural piece
+      left in phase 1, because it changes voice allocation rather than adding a
+      control. The mono path keeps its own `heldNotes` list and finds the
+      sounding voice with `findKeyDownVoice`, both of which assume one voice per
+      note, so stacking N means a group has to be started, glided and released
+      together.
+      *Decisions it needs first:* how many voices a note may stack (2, 3 or 4),
+      how far they detune and whether they also spread across the stereo field,
+      and whether unison stays mono-only or also applies in POLY with the voice
+      count divided.
 
 ## Phase 2 — Broader possibilities, still no mod matrix
 

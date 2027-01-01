@@ -1141,7 +1141,9 @@ void DustyEditorView::paintBrand(juce::Graphics &g) {
                    ink.withAlpha(0.45f), sub, juce::Justification::centredLeft,
                    2.4f);
 
-  LAF::drawTracked(g, "8 VOICE  " + dot() + "  DUAL LAYER", LAF::mono(7.0f),
+  LAF::drawTracked(g, juce::String(dusty::numVoices) + " VOICE  " + dot() +
+                          "  DUAL LAYER",
+                   LAF::mono(7.0f),
                    ink.withAlpha(0.38f), brandSpecRect,
                    juce::Justification::centredLeft, 1.1f);
 }
@@ -1266,7 +1268,8 @@ void DustyEditorView::paintDisplay(juce::Graphics &g) {
     label = "MIDI IN  " + dot() + "  CC " + juce::String(activity.controller);
     value = juce::String(activity.value);
   } else {
-    label = "8 VOICE  " + dot() + "  POLYPHONIC";
+    label = juce::String(dusty::numVoices) + " VOICE  " + dot() +
+            "  POLYPHONIC";
     value = "READY";
   }
 

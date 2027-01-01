@@ -19,7 +19,10 @@ namespace dusty {
     reports it as the tail length. */
 inline constexpr float maxEnvelopeSeconds = 5.0f;
 
-inline constexpr int numVoices = 8;
+/** How many notes can sound at once. Raised from 8 in January 2026: a pad
+    with a long release, heard through the tape, ran out. See ROADMAP.md 1.4
+    for the cost measurement. */
+inline constexpr int numVoices = 12;
 
 /** Largest swing of layer B's pitch that TIDE can apply, in semitones. */
 inline constexpr float maxTidePitchSemitones = 12.0f;
