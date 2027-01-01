@@ -733,12 +733,21 @@ void DustyEditorView::resized() {
 
   // columns, left to right: the signal path from the oscillators to the
   // output. The first five are shared by both channels, one row each.
-  enum Column { voiceColumn, oscColumn, envColumn, filterColumn,
-                textureColumn, mixColumn, motionColumn, wanderColumn,
+  // TEXTURE sits beside OSC because both are the source, and ENV follows
+  // FILTER because it is the amp stage; that is the order the footer's flow
+  // line prints.
+  enum Column { voiceColumn, oscColumn, textureColumn, filterColumn,
+                envColumn, mixColumn, motionColumn, wanderColumn,
                 effectsColumn,
                 numColumns };
-  constexpr int columnWidths[] = {88, 128, 152, 208, 200, 100, 208, 150, 164};
+  constexpr int columnWidths[] = {88, 128, 200, 208, 152, 164, 208, 150, 164};
   static_assert(std::size(columnWidths) == numColumns, "one width per column");
+
+  // How much of the mix column the A/B fader and its DEPTH bar take. The rest
+  // of it holds FERMENT. A MIX MODE switch (roadmap 2.1) belongs over the
+  // fader block rather than the whole column, because it governs the blend
+  // and not the ferment, so it has this much width and no more.
+  constexpr int mixBlockWidth = 100;
 
   int columnX[numColumns + 1];
   columnX[0] = margin;
@@ -901,13 +910,13 @@ void DustyEditorView::resized() {
 
   // A/B fader with DEPTH beside it: the depth is how far the LFO swings the
   // fader, so it gets a slider of the same length right next to it, and the
-  // swing shows as a band on the fader
+  // swing shows as a band on the fader. FERMENT shares the column because it
+  // acts on the voice the fader has just blended, which is the next thing
+  // along the signal path.
   {
     const int x = columnX[mixColumn];
-    const auto mixArea = content(mixColumn);
 
-    groupCaptionRects[1] = {mixArea.getX(), panelTop + 4,
-                            mixArea.getWidth(), 12};
+    groupCaptionRects[1] = {x, panelTop + 4, mixBlockWidth, 12};
 
     mixARect = {x, panelTop + 24, 52, 14};
     mixSliderRect = {x + 11, panelTop + 42, 30, totalHeight - 42 - 48};
@@ -924,6 +933,18 @@ void DustyEditorView::resized() {
                        mixSliderRect.getHeight() - 8};
     modValueRects[ModKnob::depth] = {depthX, mixValueRect.getY(), 48, 14};
     modKnobs[ModKnob::depth].setBounds(modKnobRects[ModKnob::depth]);
+
+    // ferment: how far a note falls apart as it sounds, and over how long.
+    // Sized like the tape knobs rather than the small modulation ones, since
+    // this and the tape are the two effects the instrument is known for.
+    const int fermentX = x + mixBlockWidth;
+    const int fermentWidth = columnWidths[mixColumn] - mixBlockWidth;
+
+    groupCaptionRects[8] = {fermentX, panelTop + 4, fermentWidth, 12};
+
+    placeModCell(ModKnob::ferment, fermentX, panelTop + 30, fermentWidth, 56);
+    placeModCell(ModKnob::fermentTime, fermentX, panelTop + 130, fermentWidth,
+                 56);
   }
 
   // motion: the LFO that moves the mix, and tide; below it the velocity
@@ -986,8 +1007,9 @@ void DustyEditorView::resized() {
     }
   }
 
-  // tape memory: the last stage, so the last column. The loop length and
-  // age on top, the wobble and the amount below, then the freeze switch.
+  // output and tape memory: the last stages, so the last column. DRIVE on
+  // top, then the loop length and age, the wobble and the amount, and the
+  // freeze switch.
   {
     const auto tapeColumn = content(effectsColumn);
     const int x = tapeColumn.getX();
@@ -996,12 +1018,10 @@ void DustyEditorView::resized() {
     groupCaptionRects[4] = {x, panelTop + 4, tapeColumn.getWidth(), 12};
     groupCaptionRects[5] = {x, panelTop + 138, tapeColumn.getWidth(), 12};
 
-    // ferment, then the drive, as in the signal path
-    const int third = tapeColumn.getWidth() / 3;
-    placeModCell(ModKnob::ferment, x, panelTop + 30, third, 44, 56);
-    placeModCell(ModKnob::fermentTime, x + third, panelTop + 30, third, 44, 56);
-    placeModCell(ModKnob::drive, x + 2 * third, panelTop + 30,
-                 tapeColumn.getWidth() - 2 * third, 44, 56);
+    // MASTER (roadmap 1.1) joins DRIVE here and the two become half-width
+    // cells; on its own it sits centred on the column
+    placeModCell(ModKnob::drive, x, panelTop + 30, tapeColumn.getWidth(), 44,
+                 56);
 
     placeModCell(ModKnob::tapeLoop, x, panelTop + 162, cell, 56);
     placeModCell(ModKnob::tapeAge, x + cell, panelTop + 162, cell, 56);
@@ -1454,10 +1474,11 @@ void DustyEditorView::paintModulation(juce::Graphics &g) {
 
   drawGroupCaption(g, groupCaptionRects[2], "A/B LFO + TIDE");
   drawGroupCaption(g, groupCaptionRects[3], "VELOCITY");
-  drawGroupCaption(g, groupCaptionRects[4], "EFFECTS");
+  drawGroupCaption(g, groupCaptionRects[4], "OUTPUT");
   drawGroupCaption(g, groupCaptionRects[5], "TAPE MEMORY");
   drawGroupCaption(g, groupCaptionRects[6], "WANDER");
   drawGroupCaption(g, groupCaptionRects[7], "MOVES");
+  drawGroupCaption(g, groupCaptionRects[8], "FERMENT");
 
   LAF::drawTracked(g, "FREEZE", LAF::sans(9.0f), ink.withAlpha(0.62f),
                    freezeNameRect, juce::Justification::centred, 1.6f);

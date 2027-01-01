@@ -264,7 +264,7 @@ private:
   juce::Rectangle<int> mixBRect;
   juce::Rectangle<int> mixValueRect;
   // captions for the voice, mix, motion, velocity, effects and tape groups
-  std::array<juce::Rectangle<int>, 8> groupCaptionRects;
+  std::array<juce::Rectangle<int>, 9> groupCaptionRects;
   std::array<juce::Rectangle<int>, 8> columnRuleRects;
   std::array<juce::Rectangle<int>, numLayers> envCurveRects;
 
@@ -308,7 +308,7 @@ public:
 
   void resized() override;
 
-  static constexpr int designWidth = 1442;
+  static constexpr int designWidth = 1506;
   static constexpr int designHeight = 648;
 
 private:
