@@ -99,37 +99,39 @@ the same columns.
       76 times a run, which would have hidden a real mistake. Raised to the
       floor they were already getting. This predates the branch.
 
-- [ ] **0.5 Reorder the columns to match the printed flow.** The footer says
-      `OSC + TEXTURE → FILTER → AMP → …`, but the columns run
-      osc → env → filter → texture. TEXTURE is a source and belongs beside OSC;
-      ENV, which edits both envelopes behind the AMP/FILT switch, belongs after
-      FILTER. Target order: voice, osc, texture, filter, env, mix, motion,
-      wander, effects.
+- [x] **0.5 Reorder the columns to match the printed flow.** The footer says
+      `OSC + TEXTURE → FILTER → AMP → …`, but the columns ran
+      osc → env → filter → texture. They now read voice, osc, texture, filter,
+      env, mix, motion, wander, effects.
       *Files:* `Source/PluginEditor.cpp` (the `Column` enum and `columnWidths`).
-      *Note:* the panel divider and the column rules derive from `columnX`, so
-      check both rows and the A/B divider after the move. The AMP/FILT switch
-      sits above the envelope sliders and has to travel with the ENV column.
-      *Done when:* reading the panel left to right matches the footer flow text,
-      and the layout still reflows at 75% and 200% window width.
+      *Found while doing it:* the enum and the widths never leave `resized()`
+      and every position derives from `columnX` through `content()`, so
+      reordering the two lists in tandem carried the inter-column rules, the A/B
+      divider and the two-row panel with it. A future reorder is just as cheap;
+      do not hand-place anything that could derive from a column index.
 
-- [ ] **0.6 Move FERMENT out of EFFECTS.** It is per-voice and pre-drive, so
-      grouping it with DRIVE and the tape teaches the wrong mental model. It
-      belongs nearer the voice.
-      *Files:* `Source/PluginEditor.cpp`, and `flowStagesFor()` in
-      `Source/Hints.h` if the stage it lights changes.
-      *Note:* FERMENT and FERMENT TIME travel together. Where they land decides
-      what is left in the effects column, which is where MASTER (1.1) goes, so
-      settle this before 1.1.
+- [x] **0.6 Move FERMENT out of EFFECTS.** It is per-voice and pre-drive, so
+      grouping it with DRIVE and the tape taught the wrong mental model. It now
+      shares the mix column, acting on the voice the fader has just blended,
+      with a caption of its own and knobs sized like the tape's rather than like
+      the small modulation ones. What is left in the effects column is the
+      output, so that caption reads OUTPUT and DRIVE sits centred until MASTER
+      joins it in 1.1 and the two become half-width cells.
+      *Files:* `Source/PluginEditor.cpp`, `Source/PluginEditor.h`
+      (`groupCaptionRects` is now 9 long).
 
-- [ ] **0.7 Give MIX the weight of a hub.** It is the thinnest column (100 px)
-      and sits mid-board, although the A/B crossfade is the central idea of the
-      instrument. Widen it or mark it so it reads as the hub, not a passing
-      stage.
-      *Files:* `Source/PluginEditor.cpp`.
-      *Note:* widening MIX takes width from its neighbours or from the 1442 px
-      design width. If the design width changes, check the saved "editorWidth"
-      path and the 75%–200% resize limits still behave. Phase 2.1 adds a MIX
-      MODE switch to this column, so leave room for it now.
+- [x] **0.7 Give MIX the weight of a hub.** It was the thinnest column (100 px)
+      while carrying the central idea of the instrument. It is now 164, holding
+      the fader, the depth bar and ferment, and the design width went 1442 to
+      1506. The window scales, so only the default size changed; a project that
+      saved an older `editorWidth` still opens inside the limits.
+      *Files:* `Source/PluginEditor.cpp`, `Source/PluginEditor.h`.
+      *Constraint this leaves for 2.1:* the MIX MODE switch belongs over the
+      fader block rather than the whole column, because it governs the blend and
+      not the ferment. `mixBlockWidth` names the 100 px it gets. Three short
+      labels fit at about 33 px each; longer ones will want the fader and the
+      depth bar widened, which costs another 40-50 px of window and touches
+      visuals the user tuned.
 
 ## Phase 1 — Controls a player reaches for and does not find
 
