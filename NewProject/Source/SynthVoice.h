@@ -142,6 +142,193 @@ private:
   float levelSmooth = 0.0025f;
 };
 
+/** An ADSR whose segments are exponential rather than straight lines.
+
+    Each stage is a one-pole heading for a target it never reaches: the attack
+    climbs towards a point above full level and stops on the way past 1, and
+    the decay and release fall towards a point below zero. That is what an
+    analogue envelope does, and it is why its tails sound the way they do; a
+    linear release, which is what juce::ADSR produces, is the main reason a
+    warm patch still reads as digital.
+
+    The interface matches the part of juce::ADSR the voice used, including
+    juce::ADSR::Parameters, so the call sites did not have to change.
+
+    A release always starts from wherever the envelope had got to, so a note
+    let go during its attack fades faster than the release time. That is both
+    authentic and what keeps the tail inside dusty::maxEnvelopeSeconds. */
+class AnalogEnvelope {
+public:
+  /** How curved each stage is: the one-pole's overshoot past its end point,
+      as a fraction of the stage's span. Small is strongly curved. The attack
+      is nearly straight by comparison, which keeps transients crisp, while
+      the fall stages get the pronounced analogue knee. */
+  static constexpr float attackCurvature = 0.3f;
+  static constexpr float fallCurvature = 0.0002f;
+
+  void setSampleRate(double newSampleRate) {
+    sampleRate = newSampleRate > 0.0 ? newSampleRate : 44100.0;
+    recalculate();
+  }
+
+  void setParameters(const juce::ADSR::Parameters &newParameters) {
+    parameters = newParameters;
+    parameters.sustain = juce::jlimit(0.0f, 1.0f, parameters.sustain);
+    recalculate();
+  }
+
+  void reset() {
+    stage = Stage::idle;
+    value = 0.0f;
+  }
+
+  void noteOn() {
+    if (parameters.attack > 0.0f) {
+      stage = Stage::attack;
+    } else if (parameters.decay > 0.0f) {
+      value = 1.0f;
+      stage = Stage::decay;
+    } else {
+      value = parameters.sustain;
+      stage = Stage::sustain;
+    }
+  }
+
+  void noteOff() {
+    if (stage == Stage::idle)
+      return;
+
+    if (parameters.release > 0.0f) {
+      stage = Stage::release;
+    } else {
+      value = 0.0f;
+      stage = Stage::idle;
+    }
+  }
+
+  bool isActive() const noexcept { return stage != Stage::idle; }
+
+  float getNextSample() {
+    switch (stage) {
+    case Stage::idle:
+      break;
+
+    case Stage::attack:
+      value = attackBase + value * attackCoefficient;
+
+      if (value >= 1.0f) {
+        value = 1.0f;
+        stage = parameters.decay > 0.0f ? Stage::decay : Stage::sustain;
+      }
+      break;
+
+    case Stage::decay:
+      value = decayBase + value * decayCoefficient;
+
+      if (value <= parameters.sustain) {
+        value = parameters.sustain;
+        stage = Stage::sustain;
+      }
+      break;
+
+    case Stage::sustain:
+      value = parameters.sustain;
+      break;
+
+    case Stage::release:
+      value = releaseBase + value * releaseCoefficient;
+
+      if (value <= 0.0f) {
+        value = 0.0f;
+        stage = Stage::idle;
+      }
+      break;
+    }
+
+    return value;
+  }
+
+  /** Multiplies every channel of the region by the envelope, as
+      juce::ADSR::applyEnvelopeToBuffer did, including its shortcuts for a
+      finished and a holding envelope. */
+  void applyEnvelopeToBuffer(juce::AudioBuffer<float> &buffer, int startSample,
+                             int numSamples) {
+    jassert(startSample + numSamples <= buffer.getNumSamples());
+
+    if (stage == Stage::idle) {
+      buffer.clear(startSample, numSamples);
+      return;
+    }
+
+    if (stage == Stage::sustain) {
+      buffer.applyGain(startSample, numSamples, parameters.sustain);
+      return;
+    }
+
+    const int numChannels = buffer.getNumChannels();
+
+    while (--numSamples >= 0) {
+      const auto envelope = getNextSample();
+
+      for (int channel = 0; channel < numChannels; ++channel)
+        buffer.getWritePointer(channel)[startSample] *= envelope;
+
+      ++startSample;
+    }
+  }
+
+  /** The attack stage's shape, for a position of 0 to 1 through it. The
+      editor draws the envelope with these, so the picture curves the way the
+      sound does. */
+  static float attackShape(float position) {
+    const float k = std::log((1.0f + attackCurvature) / attackCurvature);
+    return (1.0f + attackCurvature) * (1.0f - std::exp(-k * position));
+  }
+
+  /** A fall from 1 to 0 over a position of 0 to 1, the shape the decay and
+      the release shares. */
+  static float fallShape(float position) {
+    const float k = std::log((1.0f + fallCurvature) / fallCurvature);
+    return (1.0f + fallCurvature) * std::exp(-k * position) - fallCurvature;
+  }
+
+private:
+  enum class Stage { idle, attack, decay, sustain, release };
+
+  /** The one-pole coefficient that walks `curvature` past the end of a stage
+      and crosses it after `seconds`. */
+  float coefficientFor(float seconds, float curvature) const {
+    const auto samples = (double)seconds * sampleRate;
+
+    if (samples <= 0.0)
+      return 0.0f;
+
+    return (float)std::exp(
+        -std::log((1.0 + (double)curvature) / (double)curvature) / samples);
+  }
+
+  void recalculate() {
+    attackCoefficient = coefficientFor(parameters.attack, attackCurvature);
+    attackBase = (1.0f + attackCurvature) * (1.0f - attackCoefficient);
+
+    decayCoefficient = coefficientFor(parameters.decay, fallCurvature);
+    decayBase =
+        (parameters.sustain - fallCurvature) * (1.0f - decayCoefficient);
+
+    releaseCoefficient = coefficientFor(parameters.release, fallCurvature);
+    releaseBase = -fallCurvature * (1.0f - releaseCoefficient);
+  }
+
+  juce::ADSR::Parameters parameters{0.1f, 0.1f, 1.0f, 0.4f};
+  double sampleRate = 44100.0;
+  Stage stage = Stage::idle;
+  float value = 0.0f;
+
+  float attackCoefficient = 0.0f, attackBase = 0.0f;
+  float decayCoefficient = 0.0f, decayBase = 0.0f;
+  float releaseCoefficient = 0.0f, releaseBase = 0.0f;
+};
+
 /** A state-variable filter (topology-preserving transform) with a notch
     output. The ladder filter has no notch, so this one runs next to it and
     the layer crossfades between the two when the notch is chosen. */
@@ -297,10 +484,10 @@ private:
     int ladderMode = (int)juce::dsp::LadderFilterMode::LPF24;
     int pendingLadderMode = -1;
     float duck = 1.0f;
-    juce::ADSR adsr;                         // amplitude envelope
-    juce::ADSR filterAdsr;                   // filter envelope
     juce::ADSR::Parameters adsrParams;       // amplitude envelope settings
     juce::ADSR::Parameters filterAdsrParams; // filter envelope settings
+    AnalogEnvelope adsr;                     // amplitude envelope
+    AnalogEnvelope filterAdsr;               // filter envelope
     int waveform = DustyOscillator::saw;
     float cutoff = 2000.0f;
     float resonance = 0.1f;

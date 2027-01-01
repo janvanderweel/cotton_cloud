@@ -1340,12 +1340,31 @@ void DustyEditorView::paintEnvelopeCurve(juce::Graphics &g,
   const float x3 = x2 + hold * scale;
   const float x4 = x3 + release * scale;
 
+  // The envelope's stages are exponential (see AnalogEnvelope), so the
+  // drawing follows the same two shape functions rather than drawing
+  // straight lines. The decay's early stop at the sustain level is not
+  // modelled here: this is the character of the curve, not a simulation.
   juce::Path line;
   line.startNewSubPath(area.getX(), area.getBottom());
-  line.lineTo(x1, area.getY());
-  line.lineTo(x2, sustainY);
+
+  const int stepsPerStage = 16;
+
+  auto addStage = [&](float fromX, float toX, float fromY, float toY,
+                      bool rising) {
+    for (int step = 1; step <= stepsPerStage; ++step) {
+      const float position = (float)step / (float)stepsPerStage;
+      const float shape = rising ? AnalogEnvelope::attackShape(position)
+                                 : 1.0f - AnalogEnvelope::fallShape(position);
+
+      line.lineTo(fromX + (toX - fromX) * position,
+                  fromY + (toY - fromY) * juce::jlimit(0.0f, 1.0f, shape));
+    }
+  };
+
+  addStage(area.getX(), x1, area.getBottom(), area.getY(), true);
+  addStage(x1, x2, area.getY(), sustainY, false);
   line.lineTo(x3, sustainY);
-  line.lineTo(x4, area.getBottom());
+  addStage(x3, x4, sustainY, area.getBottom(), false);
 
   juce::Path fill(line);
   fill.closeSubPath();
