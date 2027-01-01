@@ -18,13 +18,16 @@ shape a sound in this order:
    RELEASE set how the note starts and ends.
 3. **Blend with MIX.** At the extremes you hear one layer; in the middle you
    hear both.
-4. **Add texture.** The overtone and noise controls add warmth and harmonics
-   above the oscillator. Start with just the amount.
+4. **Add texture.** THICK makes a layer sound like several detuned copies of
+   itself. The overtone and noise controls add warmth and harmonics above the
+   oscillator; start with just the amount.
 5. **Add movement.** Turn up the LFO depth so the mix drifts between the layers.
    TIDE makes the filters and brightness move with it. PITCH sweeps layer B.
 
-Leave SHAPE, SPREAD, Random and the rate modes until you want finer control.
-The defaults already work.
+Leave SHAPE, SPREAD, Random, BEND and the rate modes until you want finer
+control. The defaults already work. MASTER, in the header, is the overall
+level; leave it alone until you want to match one sound's loudness to
+another's.
 
 A few terms:
 
@@ -40,22 +43,36 @@ The synth combines two independently adjustable layers, A and B. Each layer has
 a sine, triangle, saw, square, shark-tooth, wide pulse (1:3), or narrow pulse
 (1:4) oscillator, with coarse and fine tuning; an ADSR amplitude envelope; and a
 resonant filter with its own ADSR, an envelope amount (positive or negative)
-and key tracking. Each layer's filter type is chosen separately: low-pass 24 dB
-(the default) or 12 dB, band-pass, high-pass or notch. The AMP / FILT switch
+and key tracking. The envelopes are exponential rather than straight lines, so
+a decay falls away quickly and then trails, the way an analogue envelope does.
+Resonance also drives the filter, so a resonant sweep growls rather than
+whistling politely. Each layer's filter type is chosen separately: low-pass
+24 dB (the default) or 12 dB, band-pass, high-pass or notch. The AMP / FILT switch
 above each layer's envelope picks which of the two envelopes its sliders edit;
 a dot on FILT means the filter envelope differs from the amp one. Blend the
 layers with the Mix control.
 
-Each layer also has a texture section that adds harmonics above its oscillator
-and a touch of filtered pink noise. Shape the harmonics with controls for
-amount, brightness, odd/even balance, and partial count (one to six). The two
-layers can use different waveforms, envelopes, filters, and texture settings,
-so they can provide complementary parts of a sound.
+Each layer also has a texture section. THICK adds slightly detuned copies of
+the layer's own oscillator, so one note sounds like several playing together;
+it is off at zero, and the low end of its travel is where the beating is slow
+enough to hear as movement rather than as a wash. A layer hard-synced to the
+other ignores THICK, because sync pulls the copies back into step. Above the
+oscillator the section adds harmonics and a touch of filtered pink noise, with
+controls for amount, brightness, odd/even balance, and partial count (one to
+six). The two layers can use different waveforms, envelopes, filters, and
+texture settings, so they can provide complementary parts of a sound.
 
 ## Performance and movement
 
-Cotton Cloud responds to MIDI notes and velocity. Separate velocity controls
-adjust how strongly velocity affects note level and filter brightness.
+Cotton Cloud plays twelve notes at once and responds to velocity, the pitch
+wheel and the modulation wheel. Separate velocity controls adjust how strongly
+velocity affects note level and filter brightness. BEND sets how far the pitch
+wheel bends, from one to twenty-four semitones. The modulation wheel opens the
+A/B movement: it runs from wherever the preset set DEPTH up towards full, so a
+patch sounds exactly as saved with the wheel down, and the wheel brings
+movement to any sound, including a still one. If you map the wheel to a control
+of your own with MIDI learn, it stops doing this and does only what you mapped
+it to.
 
 The A/B mix can be animated by a shared LFO. Set its depth and choose how its
 speed is described with the BEAT / RATIO / TIME switch: BEAT picks a division
@@ -76,7 +93,11 @@ hard sync sweep.
 
 Layer B can be hard-synced to layer A. Voice mode switches between polyphonic
 and monophonic playing, where overlapping notes play legato. Glide slides from
-the previous note, and Drive soft-clips the summed output.
+the previous note in either mode, and Drive soft-clips the summed output.
+
+MASTER, in the header, is the overall level. It is the last thing in the chain,
+after the tape, and it is saved with the preset, so it is what you use to make
+one sound sit at the same level as another.
 
 ### Wander
 
@@ -115,7 +136,9 @@ piling up. There are no record or overdub buttons.
 - **LOOP** sets the loop length in note lengths of the song tempo (1/8 to 4
   bars). Loops longer than 12 seconds are shortened to fit.
 - **AGE** sets how quickly old passes fade and darken.
-- **WOBBLE** adds slow pitch drift and flutter, like worn tape.
+- **WOBBLE** adds slow pitch drift and flutter, like worn tape. The two
+  channels waver out of step with each other, so the loop spreads across the
+  stereo image instead of drifting as one block.
 - **MIX** is how much tape you hear. At zero the tape is off, but it keeps
   listening, so raising MIX brings back what was just played.
 - **FREEZE** stops new sound going onto the tape and holds the loop as it is.
@@ -141,12 +164,16 @@ compact and its behaviour easy to predict.
   brightness and the filter envelope depth.
 - **Velocity, two destinations.** One control sets how much velocity affects
   note level, another how much it affects filter brightness.
+- **The modulation wheel, one destination.** It opens the A/B movement, from
+  the preset's own DEPTH up towards full.
 - **Envelopes.** Each layer has two ADSRs: one for its amplitude and one for
   its filter, scaled by the filter envelope amount (positive or negative). The
-  two share one set of sliders behind the AMP / FILT switch. A note can hold
+  two share one set of sliders behind the AMP / FILT switch, so a note can hold
   while its filter plucks shut, or start at full level and brighten slowly.
-  Presets and projects from before the filter had its own envelope load with
-  the filter envelope set to the amp one, so they sound as they did.
+  Their segments are exponential rather than straight, so a release falls away
+  quickly and then trails, and a note let go during its attack fades faster
+  than the release time. A project saved before the filter had an envelope of
+  its own loads with the filter envelope copied from the amp one.
 - **Not included:** envelope-to-pitch, wander-to-pitch, a modulation matrix,
   and LFO retrigger.
   The LFO is free-running and never restarts on a note, so textures keep
