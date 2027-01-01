@@ -279,31 +279,62 @@ the same columns.
 Each of these gives an existing element another meaning rather than adding a
 routing path.
 
-- [ ] **2.1 MIX MODE: blend / ring / FM.** Two full layers can only crossfade or
-      hard-sync today. Add a mode where the fader's far end changes, so the
-      fader keeps meaning one thing ("how much interaction") and the existing
-      LFO-on-mix destination gains a new behaviour for free. RING is a multiply
-      in `renderChunk`; FM is A phase-modulating B.
-      *Files:* `Source/SynthVoice.cpp`, `Source/MixModulation.h` (meaning of the
-      mix curve), `Source/Parameters.cpp`, `Source/PluginEditor.cpp`.
-      *Design note:* settle what MIX 0 and MIX 1 mean in each mode before
-      coding, and keep DEPTH 0 meaning no movement of any kind.
+- [x] **2.1 MIX MODE, ring half done.** BLEND is the crossfade it always was,
+      A alone to B alone. RING runs from A alone to the two layers multiplied.
+      The fader keeps one meaning in both, so the LFO on the mix gained a new
+      behaviour without a new control. In RING layer B is never heard alone; it
+      is only ever a modulator, which was the accepted trade.
+      *What it needed structurally:* layer A's finished signal kept while B is
+      mixed, which the per-layer accumulation did not hold. `masterSignal`
+      stores it, after the envelope but before pan and blend. One mono copy
+      suffices, since a layer's channels carry the same signal until pan.
+      *Level:* `ringMakeUp` was tuned by measurement, not guessed. At 2.6 the
+      ring came out 1.35x louder than the blend; at 1.9 the two sit within 1%.
+      A test holds them within 3 dB so switching mode is not a jump.
+      *Measured:* two sines a fifth apart. Blended, B's pitch is at 0.156 with
+      no difference tone (0.0005). Ringed, B's pitch largely goes (0.011) and a
+      difference tone appears at 0.065. The fader's near end is
+      sample-identical in both modes.
+      *Two UI bugs the render caught and the tests did not:* the switch
+      overlapped the DEPTH label, still pinned to the row the switch now uses,
+      and the first mode was labelled MIX, duplicating the column caption. With
+      two modes each segment is 50 px, so BLEND fits.
 
-- [ ] **2.2 SUB per layer.** `OvertoneGenerator` only covers harmonics 2–7, so
-      the texture section is top-heavy and there is no sub anywhere. A sub
-      octave is the highest warmth-per-control ratio in this format and makes
-      the section symmetric.
-      *Files:* `Source/SynthVoice.h`, `Source/SynthVoice.cpp`,
-      `Source/Parameters.cpp`, `Source/PluginEditor.cpp` (TEXTURE column).
-      *Note:* pre-filter, and mind the level compensation and the 40 Hz region.
+- [ ] **2.1b FM, deferred with a question attached.** FM needs layer A's signal
+      to offset layer B's oscillator phase per sample. `DustyOscillator` is
+      band-limited with PolyBLEP, and offsetting its phase breaks the BLEP's
+      idea of where the discontinuity is, so the anti-aliasing stops working
+      exactly where FM makes the most high harmonics. That is a design question
+      rather than more work.
+      *The options, when it is picked up:* restrict FM to a sine carrier, where
+      there is no discontinuity to band-limit and the maths is clean; or accept
+      aliasing on the other waveforms; or add a phase-offset path to the
+      oscillator that keeps the BLEP correct, which is the real but largest fix.
+      `MIX_MODE` is a choice list, so FM appends to the end without disturbing
+      saved patches.
 
-- [ ] **2.3 SWAY: the LFO to pan.** TIDE and PITCH each follow the pattern "one
-      destination, one depth, inverted between A and B". SWAY follows it exactly
-      and, with SPREAD, turns a static stereo image into a moving one.
-      *Files:* `Source/MixModulation.h`, `Source/SynthVoice.cpp`,
-      `Source/Parameters.cpp`, `Source/PluginEditor.cpp` (motion column, beside
-      TIDE and PITCH).
-      *Note:* gate it with the same depth gate as TIDE.
+- [x] **2.2 SUB per layer.** A sine an octave below each layer, before the
+      filter like everything else in the layer, so the cutoff and the envelope
+      shape it the same way. Always a sine whatever the layer's waveform: it is
+      weight underneath, not harmonics of its own. It took the free fourth cell
+      in TEXTURE's second row, so no layout change was needed.
+      *Measured:* on an A3, a plain sine has 0.001 at 110 Hz against 0.246 at
+      its fundamental; full SUB puts 0.204 there.
+      *Known and accepted:* SUB sits outside the layer's level compensation, so
+      turning it up makes the layer louder rather than rebalancing it. That is
+      what a sub should do, and MASTER trims the result, but a bass patch at
+      full SUB wants watching.
+
+- [x] **2.3 SWAY: the LFO to pan.** Follows the TIDE and TIDE_PITCH pattern
+      exactly: one destination, one depth, inverted between A and B, with its
+      own amount so it works at TIDE zero. With SPREAD up each voice reads the
+      LFO from its own point in the cycle, so a chord smears across the image
+      rather than swinging as one block. It took the free fourth cell in
+      MOTION's second row, beside RND, TIDE and PITCH.
+      *Testable by design:* the calculation is a pure function in
+      `MixModulation.h` (`swayedPan`), so the tests cover that the layers stay
+      symmetrical, that no motion leaves a layer where PAN put it, and that a
+      layer already panned hard stops at the edge rather than folding back.
 
 - [x] **2.4 DRIVE and TAPE order: resolved, no change.** DRIVE stays before the
       tape, so what goes onto the tape is already driven and the tape's own
