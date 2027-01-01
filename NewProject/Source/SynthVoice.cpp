@@ -27,6 +27,33 @@ constexpr float postFilterOvertoneShare = 0.15f;
 constexpr float overtoneSmoothingCoefficient = 0.0025f;
 constexpr float parameterChangeTolerance = 1.0e-6f;
 
+// The ladder's saturation. juce::dsp::LadderFilter rests at 1.2 and the code
+// never moved it, so the filter behaved the same however it was played: a
+// resonant sweep whistled politely instead of growling.
+//
+// Resonance now drives it, and the resting figure is left where JUCE puts it.
+// That split is deliberate. Most of the overtone stack (see
+// preFilterOvertoneShare) goes through this filter, so saturating it at rest
+// muddies the texture engine, which is the instrument's own voice: measured
+// on the wander texture test, a resting drive of 1.6 cut the wander's effect
+// on brightness by about a third and added a level-dependent movement that
+// nothing asked for. Resonance, by contrast, is the player asking for exactly
+// this, so it is free to push hard.
+//
+// JUCE compensates level for drive (gain = drive^-2.642 * 0.6103 + 0.3903),
+// so none of this makes a layer louder.
+//
+// Velocity deliberately stays out of it: VEL FILTER is the player's own
+// velocity-to-filter control, and a second, hidden velocity path would make
+// the filter's response harder to predict.
+constexpr float restingLadderDrive = 1.2f;
+constexpr float resonanceLadderDrive = 1.4f;
+
+float ladderDriveFor(float resonance) {
+  return restingLadderDrive +
+         resonanceLadderDrive * juce::jlimit(0.0f, 1.0f, resonance);
+}
+
 // where the shark-tooth peaks: 0.5 is a triangle, 1.0 a saw
 constexpr float sharkToothPeak = 0.75f;
 constexpr float widePulseWidth = 1.0f / 3.0f;
@@ -567,6 +594,7 @@ void SynthVoice::prepareToPlay(double newSampleRate, int samplesPerBlock,
     layer.duck = 1.0f;
     layer.filter.setCutoffFrequencyHz(2000.0f);
     layer.filter.setResonance(0.1f);
+    layer.filter.setDrive(ladderDriveFor(0.1f));
     layer.notch.prepare(newSampleRate, spec.numChannels);
     layer.notchMix = 0.0f;
     layer.notchRunning = false;
@@ -1012,6 +1040,7 @@ void SynthVoice::updateLayer(int layerIndex, const LayerSettings &settings) {
   if (parametersDiffer(layer.resonance, settings.resonance)) {
     layer.resonance = settings.resonance;
     layer.filter.setResonance(settings.resonance);
+    layer.filter.setDrive(ladderDriveFor(settings.resonance));
     layer.notch.setResonance(settings.resonance);
   }
 
