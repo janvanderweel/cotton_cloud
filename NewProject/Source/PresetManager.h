@@ -77,6 +77,16 @@ public:
 
   bool isShowingComparison() const { return showingComparison; }
 
+  //== shuffle ===============================================================
+  /** Moves the texture and motion settings towards a random, musically bounded
+      target, leaving the filter, the envelopes, the waveforms and the
+      performance controls alone.
+
+      `amount` is how far it travels: 0 changes nothing, 1 goes the whole way
+      to the target. It holds the current settings first, so COMPARE puts them
+      back. */
+  void shuffle(float amount);
+
   static juce::File getUserPresetDirectory();
 
 private:
@@ -92,6 +102,12 @@ private:
 
   void rebuildList();
   void applyValues(const ParameterValues &overrides);
+
+  /** Writes only the parameters listed, leaving every other one where it is.
+      applyValues() is a whole-state apply that sends anything unlisted back to
+      its default, which is right for loading a preset and wrong for the dice. */
+  void applySomeValues(const ParameterValues &values);
+
   ParameterValues captureCurrent() const;
   bool applyUserPreset(const juce::File &);
   void setCurrent(int index);
@@ -103,6 +119,7 @@ private:
 
   ParameterValues heldValues;     // the other side of the compare
   bool showingComparison = false;
+  juce::Random shuffleRandom;
 
   // guards presets, currentIndex and currentName, which the host and the
   // message thread both touch

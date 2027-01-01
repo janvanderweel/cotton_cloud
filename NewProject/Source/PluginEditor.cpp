@@ -636,10 +636,11 @@ DustyEditorView::DustyEditorView(
   presetNextButton.setButtonText(juce::String::charToString(0x203a));
   presetSaveButton.setButtonText("SAVE");
   compareButton.setButtonText("COMPARE");
+  diceButton.setButtonText("DICE");
 
   for (auto *button :
        {&presetPrevButton, &presetNextButton, &presetSaveButton,
-        &compareButton}) {
+        &compareButton, &diceButton}) {
     button->setColour(juce::TextButton::buttonColourId,
                       juce::Colours::transparentBlack);
     button->setColour(juce::TextButton::textColourOffId,
@@ -723,6 +724,38 @@ DustyEditorView::DustyEditorView(
   registerHint(presetNextButton, "PRESET_NEXT");
   registerHint(presetSaveButton, "PRESET_SAVE");
   registerHint(compareButton, "PRESET_COMPARE");
+  registerHint(diceButton, "SHUFFLE_DICE");
+  registerHint(shuffleAmountSlider, "SHUFFLE_AMOUNT");
+
+  // How far a roll travels. Not a parameter: it is a tool setting rather than
+  // part of the sound, so it has no business in a preset or in automation. It
+  // lives in the editor state beside the window width.
+  shuffleAmountSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+  shuffleAmountSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+  shuffleAmountSlider.setRange(0.0, 1.0);
+  shuffleAmountSlider.setDoubleClickReturnValue(true, 0.5);
+  shuffleAmountSlider.setWantsKeyboardFocus(false);
+  shuffleAmountSlider.setValue(
+      (double)audioProcessor.apvts.state.getProperty("shuffleAmount", 0.5),
+      juce::dontSendNotification);
+  shuffleAmountSlider.onValueChange = [this] {
+    audioProcessor.apvts.state.setProperty(
+        "shuffleAmount", shuffleAmountSlider.getValue(), nullptr);
+    repaint(shuffleAmountRect);
+  };
+  addAndMakeVisible(shuffleAmountSlider);
+
+  diceButton.onClick = [this] {
+    audioProcessor.presetManager.shuffle(
+        (float)shuffleAmountSlider.getValue());
+    compareButton.setToggleState(false, juce::dontSendNotification);
+    updateMixMode();
+
+    for (int layer = 0; layer < numLayers; ++layer)
+      updateEnvelopeMarker(layer);
+
+    repaint();
+  };
 
   for (int i = 0; i < numModKnobs; ++i)
     registerHint(modKnobs[(size_t)i], modParamIds[i]);
@@ -758,8 +791,19 @@ void DustyEditorView::resized() {
 
   displayRect = {headerRect.getRight() - 246, headerRect.getY() + 6, 246, 52};
 
+  // the dice and how far it travels, next to the compare that makes it safe
+  constexpr int shuffleGroupWidth = 52 + 8 + 72;
+  const int shuffleX = displayRect.getX() - 18 - shuffleGroupWidth;
+
+  shuffleCaptionRect = {shuffleX, displayRect.getY() + 1, shuffleGroupWidth,
+                        10};
+  diceRect = {shuffleX, displayRect.getY() + 18, 52, 26};
+  shuffleAmountRect = {shuffleX + 60, displayRect.getY() + 22, 72, 18};
+  diceButton.setBounds(diceRect);
+  shuffleAmountSlider.setBounds(shuffleAmountRect);
+
   const int presetGroupWidth = 26 + 4 + 26 + 10 + 58 + 8 + 72;
-  const int presetX = displayRect.getX() - 18 - presetGroupWidth;
+  const int presetX = shuffleX - 18 - presetGroupWidth;
 
   presetCaptionRect = {presetX, displayRect.getY() + 1, presetGroupWidth, 10};
   presetPrevRect = {presetX, displayRect.getY() + 18, 26, 26};
@@ -1217,6 +1261,9 @@ void DustyEditorView::paintPresetBar(juce::Graphics &g) {
 
   LAF::drawTracked(g, "PRESETS", LAF::sans(8.0f, true),
                    ink.withAlpha(0.45f), presetCaptionRect,
+                   juce::Justification::centredLeft, 2.0f);
+  LAF::drawTracked(g, "SHUFFLE", LAF::sans(8.0f, true),
+                   ink.withAlpha(0.45f), shuffleCaptionRect,
                    juce::Justification::centredLeft, 2.0f);
 }
 

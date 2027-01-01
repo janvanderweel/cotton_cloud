@@ -550,6 +550,112 @@ bool PresetManager::currentIsUserPreset() const {
          presets[(size_t)currentIndex].isUser;
 }
 
+namespace {
+
+/** What the DICE is allowed to move, and how far.
+
+    Texture and motion only. The filter and the envelopes are left alone
+    because they are the patch's identity: shuffling them gives a different
+    sound rather than a variation of yours. Waveforms and tuning are left alone
+    because pitch relationships are compositional. MIX and MIX MODE are left
+    alone because RING and FM are a different instrument, not a shuffle. The
+    tape and FERMENT are left alone because they are the most destructive, and
+    they can be let in later if the dice turns out too timid.
+
+    The bounds matter more than the list. A full-range roll lands on noise soup
+    most of the time; these ranges land on something playable most of the time.
+    */
+struct ShuffleTarget {
+  const char *id;
+  float low;
+  float high;
+  bool integral;
+};
+
+const ShuffleTarget shuffleTargets[] = {
+    // texture, layer A then layer B
+    {"THICK", 0.0f, 0.6f, false},
+    {"OVERTONE", 0.0f, 0.6f, false},
+    {"OVERTONE_BRIGHT", 0.2f, 0.8f, false},
+    {"OVERTONE_BALANCE", 0.2f, 0.8f, false},
+    {"OVERTONE_COUNT", 1.0f, 6.0f, true},
+    {"NOISE", 0.0f, 0.4f, false},
+    {"SUB", 0.0f, 0.5f, false},
+    {"THICK_B", 0.0f, 0.6f, false},
+    {"OVERTONE_B", 0.0f, 0.6f, false},
+    {"OVERTONE_BRIGHT_B", 0.2f, 0.8f, false},
+    {"OVERTONE_BALANCE_B", 0.2f, 0.8f, false},
+    {"OVERTONE_COUNT_B", 1.0f, 6.0f, true},
+    {"NOISE_B", 0.0f, 0.4f, false},
+    {"SUB_B", 0.0f, 0.5f, false},
+
+    // motion
+    {"MIX_DEPTH", 0.0f, 0.5f, false},
+    {"MIX_SHAPE", -0.5f, 0.5f, false},
+    {"MIX_SPREAD", 0.0f, 1.0f, false},
+    {"MIX_RANDOM", 0.0f, 0.6f, false},
+    {"TIDE", 0.0f, 0.7f, false},
+    {"TIDE_PITCH", -3.0f, 3.0f, false},
+    {"SWAY", 0.0f, 0.7f, false},
+    {"WANDER", 0.0f, 0.6f, false},
+    {"WANDER_TIME", 8.0f, 40.0f, false},
+    // the rate: whichever pair the current mode uses will take effect, and
+    // the divisions list is already musical, so only the extremes are kept out
+    {"RATE_DIV", 2.0f, 8.0f, true},
+    {"RATE_FEEL", 0.0f, 2.0f, true},
+    {"RATE_CYCLES", 1.0f, 8.0f, true},
+    {"RATE_BARS", 0.0f, 3.0f, true},
+};
+
+/** The switches the dice may flip, as opposed to move. */
+const char *const shuffleSwitches[] = {"WANDER_CUTOFF", "WANDER_TEXTURE",
+                                       "WANDER_ENV"};
+
+} // namespace
+
+void PresetManager::shuffle(float amount) {
+  const float travel = juce::jlimit(0.0f, 1.0f, amount);
+
+  if (travel <= 0.0f)
+    return;
+
+  // so COMPARE puts back what you had before the roll
+  holdCurrentAsComparison();
+
+  ParameterValues values;
+
+  for (const auto &target : shuffleTargets) {
+    auto *parameter = dynamic_cast<juce::RangedAudioParameter *>(
+        apvts.getParameter(target.id));
+
+    if (parameter == nullptr)
+      continue;
+
+    const auto range = parameter->getNormalisableRange();
+    const auto current = parameter->convertFrom0to1(parameter->getValue());
+    const auto low = juce::jmax(range.start, target.low);
+    const auto high = juce::jmin(range.end, target.high);
+    const auto wanted = low + shuffleRandom.nextFloat() * (high - low);
+
+    auto moved = current + travel * (wanted - current);
+
+    if (target.integral)
+      moved = std::round(moved);
+
+    values.emplace_back(target.id, juce::jlimit(range.start, range.end, moved));
+  }
+
+  // a switch cannot be moved half way, so the amount is the chance of it
+  // changing at all
+  for (const auto *id : shuffleSwitches)
+    if (apvts.getParameter(id) != nullptr &&
+        shuffleRandom.nextFloat() < travel)
+      values.emplace_back(id, shuffleRandom.nextBool() ? 1.0f : 0.0f);
+
+  applySomeValues(values);
+  showingComparison = false;
+}
+
 PresetManager::ParameterValues PresetManager::captureCurrent() const {
   ParameterValues values;
 
@@ -817,6 +923,17 @@ void PresetManager::applyValues(const ParameterValues &overrides) {
     parameter->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, normalised));
     parameter->endChangeGesture();
   }
+}
+
+void PresetManager::applySomeValues(const ParameterValues &values) {
+  for (const auto &[id, value] : values)
+    if (auto *parameter = dynamic_cast<juce::RangedAudioParameter *>(
+            apvts.getParameter(id))) {
+      parameter->beginChangeGesture();
+      parameter->setValueNotifyingHost(
+          juce::jlimit(0.0f, 1.0f, parameter->convertTo0to1(value)));
+      parameter->endChangeGesture();
+    }
 }
 
 bool PresetManager::applyUserPreset(const juce::File &file) {

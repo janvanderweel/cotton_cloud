@@ -178,6 +178,10 @@ inline juce::String hintFor(juce::String id) {
       {"PRESET_SAVE", "Save the current sound as your own preset."},
       {"PRESET_COMPARE", "Flips between what you have now and the preset as "
                          "it was saved, so you can hear what you changed."},
+      {"SHUFFLE_DICE", "Shakes up the texture and movement settings and leaves "
+                       "the rest alone. COMPARE puts them back."},
+      {"SHUFFLE_AMOUNT", "How far a shuffle moves things. Low nudges the "
+                         "sound, high rethinks it."},
       {"PRESET_DISPLAY", "Click to pick a preset from the list."},
   };
 

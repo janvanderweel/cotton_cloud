@@ -2187,6 +2187,117 @@ public:
                                 1.0f);
     }
 
+    beginTest("the DICE moves texture and motion, and nothing else");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+
+      presets.selectPreset(findPreset(presets, "DUSTY BASS"));
+
+      // everything the dice must not touch
+      const char *const untouched[] = {
+          "CUTOFF",       "RESONANCE",  "FILTER_ENV",  "KEY_TRACK",
+          "ATTACK",       "DECAY",      "SUSTAIN",     "RELEASE",
+          "FILTER_ATK",   "FILTER_REL", "WAVE_A",      "WAVE_B",
+          "TUNE",         "FINE",       "MIX",         "MIX_MODE",
+          "TAPE_MIX",     "TAPE_AGE",   "TAPE_WOBBLE", "FERMENT",
+          "FERMENT_TIME", "MASTER",     "BEND_RANGE",  "VOICE_MODE",
+          "GLIDE",        "DRIVE",      "SYNC",        "PAN"};
+
+      std::vector<std::pair<juce::String, float>> before;
+
+      for (const char *id : untouched)
+        before.emplace_back(id, plainValue(processor.apvts, id));
+
+      presets.shuffle(1.0f);
+
+      for (const auto &[id, value] : before)
+        expectWithinAbsoluteError(plainValue(processor.apvts, id.toRawUTF8()),
+                                  value, 0.001f, "the dice moved " + id);
+    }
+
+    beginTest("the DICE travels as far as its amount says");
+    {
+      auto travelAfter = [&](float amount) {
+        TestProcessor processor;
+        PresetManager presets(processor.apvts);
+        presets.selectPreset(findPreset(presets, "DUSTY BASS"));
+
+        const auto startBright =
+            plainValue(processor.apvts, "OVERTONE_BRIGHT");
+        const auto startTide = plainValue(processor.apvts, "TIDE");
+
+        presets.shuffle(amount);
+
+        return std::abs(plainValue(processor.apvts, "OVERTONE_BRIGHT") -
+                        startBright) +
+               std::abs(plainValue(processor.apvts, "TIDE") - startTide);
+      };
+
+      // nothing at all at zero
+      expectWithinAbsoluteError(travelAfter(0.0f), 0.0f, 1.0e-6f);
+
+      // further at full than at a tenth, averaged over several rolls since
+      // each one lands somewhere different
+      float gentle = 0.0f, full = 0.0f;
+
+      for (int roll = 0; roll < 12; ++roll) {
+        gentle += travelAfter(0.1f);
+        full += travelAfter(1.0f);
+      }
+
+      logMessage("dice travel: " + juce::String(gentle / 12.0f) +
+                 " at a tenth, " + juce::String(full / 12.0f) + " at full");
+      expect(full > 3.0f * gentle,
+             "the amount controls how far it goes: " +
+                 juce::String(gentle / 12.0f) + " against " +
+                 juce::String(full / 12.0f));
+    }
+
+    beginTest("COMPARE puts back what the DICE replaced");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+
+      presets.selectPreset(findPreset(presets, "HALO CHOIR"));
+      const auto saved = plainValue(processor.apvts, "OVERTONE_BRIGHT");
+
+      presets.shuffle(1.0f);
+      const auto rolled = plainValue(processor.apvts, "OVERTONE_BRIGHT");
+
+      presets.toggleComparison();
+      expectWithinAbsoluteError(plainValue(processor.apvts, "OVERTONE_BRIGHT"),
+                                saved, 0.001f);
+
+      presets.toggleComparison();
+      expectWithinAbsoluteError(plainValue(processor.apvts, "OVERTONE_BRIGHT"),
+                                rolled, 0.001f);
+    }
+
+    beginTest("the DICE stays inside its bounds however often it is rolled");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+      presets.selectPreset(0); // INIT
+
+      for (int roll = 0; roll < 50; ++roll)
+        presets.shuffle(1.0f);
+
+      // the caps that keep a roll playable rather than noise soup
+      expect(plainValue(processor.apvts, "OVERTONE") <= 0.601f);
+      expect(plainValue(processor.apvts, "NOISE") <= 0.401f);
+      expect(plainValue(processor.apvts, "MIX_DEPTH") <= 0.501f);
+      expect(plainValue(processor.apvts, "TIDE") <= 0.701f);
+      expect(plainValue(processor.apvts, "SUB") <= 0.501f);
+      expect(std::abs(plainValue(processor.apvts, "TIDE_PITCH")) <= 3.001f);
+
+      const auto count = plainValue(processor.apvts, "OVERTONE_COUNT");
+      expect(count >= 1.0f && count <= 6.0f,
+             "the partial count stays whole and in range: " +
+                 juce::String(count));
+    }
+
+    beginTest("the master trim exists, reaches far enough, and rests at unity");
     {
       TestProcessor processor;
       auto *parameter = dynamic_cast<juce::RangedAudioParameter *>(

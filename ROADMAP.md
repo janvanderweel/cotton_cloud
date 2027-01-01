@@ -358,15 +358,44 @@ routing path.
 
 ## Phase 3 — Player workflow
 
-- [ ] **3.1 A/B compare and a constrained DICE.** For an instrument whose thesis
-      is unpredictable, evolving movement, a randomizer that shuffles only the
-      texture and motion sections (leaving the filter and envelopes alone) is
-      the one feature that opens the engine to players who do not sound-design.
-      Pair it with an A/B compare so a shuffle is never destructive.
-      *Files:* `Source/PluginEditor.cpp`, `Source/PresetManager.cpp`.
-      *Note:* randomize within musical bounds, not the full parameter range. The
-      set of parameters it is allowed to touch has to include whatever phases 1,
-      2 and 4 added, so this stays late on purpose.
+- [x] **3.1 COMPARE and the constrained DICE.** Both in `PresetManager`, which
+      keeps them inside the test target; `PluginProcessor.cpp` is excluded from
+      it because it references the editor.
+
+      **COMPARE** flips between what you have now and the preset as it was
+      saved, swapping rather than restoring so neither side is lost. The held
+      state is taken when a preset loads, not when the button is first pressed,
+      so what you compare against is always the preset as saved, and loading a
+      different preset never lets a comparison reach back to an older one.
+
+      **DICE** moves texture and motion towards a random, musically bounded
+      target and holds the previous settings first, so COMPARE undoes a roll.
+      The amount is how far it travels: 0 changes nothing, 1 goes the whole way.
+      Measured, a tenth moves two sample parameters 0.049 and full moves them
+      0.471. A switch cannot move half way, so the amount is its chance of
+      changing at all.
+
+      *What it touches:* THICK, the overtone stack, NOISE and SUB per layer;
+      DEPTH, SHAPE, SPREAD, RND, TIDE, PITCH, SWAY, WANDER, WANDER TIME, the
+      rate knobs and the three MOVES switches.
+      *What it leaves, and why each:* the filter and envelopes, because they
+      are the patch's identity and shuffling them gives a different sound rather
+      than a variation of yours; waveforms and tuning, because pitch
+      relationships are compositional; MIX and MIX MODE, because RING and FM are
+      a different instrument; the tape and FERMENT, because they are the most
+      destructive, and they can be let in later if the dice proves too timid.
+      A test asserts all 28 of those stay put across a full-strength roll, and
+      another asserts the bounds hold over 50 consecutive rolls.
+
+      *The bug this found:* `applyValues()` is a whole-state apply that sends
+      anything unlisted back to its default, which is right for loading a preset
+      and wrong for a partial change. The first dice reset the filter and the
+      envelopes to INIT. `applySomeValues()` now writes only what it is given,
+      and the "nothing else moved" test is what caught it.
+
+      *The amount is not a parameter.* It is a tool setting rather than part of
+      the sound, so it has no business in a preset or in automation; it lives in
+      the editor state beside the window width.
 
 ## Phase 4 — The ambitious one
 

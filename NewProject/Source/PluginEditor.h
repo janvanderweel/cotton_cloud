@@ -239,6 +239,8 @@ private:
 
   juce::TextButton presetPrevButton, presetNextButton, presetSaveButton;
   juce::TextButton compareButton;
+  juce::TextButton diceButton;
+  juce::Slider shuffleAmountSlider;
   std::unique_ptr<juce::TextEditor> nameEditor;
 
   std::array<juce::Rectangle<int>, numKnobs> knobRects;
@@ -280,6 +282,9 @@ private:
   juce::Rectangle<int> presetNextRect;
   juce::Rectangle<int> presetSaveRect;
   juce::Rectangle<int> compareRect;
+  juce::Rectangle<int> diceRect;
+  juce::Rectangle<int> shuffleAmountRect;
+  juce::Rectangle<int> shuffleCaptionRect;
 
   juce::Rectangle<int> footerRect;
 
