@@ -262,49 +262,40 @@ void OvertoneGenerator::setBrightness(float newBrightness) {
   updateGains();
 }
 
-void OvertoneGenerator::setBalance(float newBalance) {
-  const auto value = juce::jlimit(0.0f, 1.0f, newBalance);
-  if (!parametersDiffer(value, balance))
+void OvertoneGenerator::setPartialLevel(int index, float level) {
+  if (index < 0 || index >= numPartials)
     return;
 
-  balance = value;
-  updateGains();
-}
+  const auto wanted = juce::jlimit(0.0f, 1.0f, level);
 
-void OvertoneGenerator::setCount(int newCount) {
-  const auto value = juce::jlimit(1, numPartials, newCount);
-  if (value == count)
+  if (std::abs(partialLevels[(size_t)index] - wanted) < 1.0e-6f)
     return;
 
-  count = value;
+  partialLevels[(size_t)index] = wanted;
   updateGains();
 }
 
 void OvertoneGenerator::updateGains() {
+  // The faders say what shape the stack has; BRIGHT tilts that shape up or
+  // down the spectrum, so one knob still sweeps the whole thing the way it
+  // always did while the faders reach each partial on their own.
   // 0 -> 1/h^2.6 (dark), 1 -> 1/h^0.6 (bright)
   const float tilt = 2.6f - 2.0f * brightness;
-
-  // 0 -> even emphasis, 1 -> odd emphasis
-  const float oddness = (balance - 0.5f) * 2.0f;
 
   std::array<float, numPartials> raw{};
   float sum = 0.0f;
 
   for (int i = 0; i < numPartials; ++i) {
-    if (i >= count)
-      continue;
-
     const int harmonic = i + 2;
-    float gain = std::pow((float)harmonic, -tilt);
-
-    // a soft tilt rather than a hard mute, so no setting can go silent
-    gain *= (harmonic % 2 == 0) ? (1.0f - 0.9f * oddness)
-                                : (1.0f + 0.9f * oddness);
+    const float gain =
+        partialLevels[(size_t)i] * std::pow((float)harmonic, -tilt);
 
     raw[(size_t)i] = gain;
     sum += gain;
   }
 
+  // the stack keeps one overall loudness however the faders are set, so
+  // AMOUNT stays the only thing that decides how much of it is heard
   const float normalise = sum > 0.0f ? 1.0f / sum : 0.0f;
 
   for (int i = 0; i < numPartials; ++i)
@@ -1166,8 +1157,8 @@ void SynthVoice::updateLayer(int layerIndex, const LayerSettings &settings) {
   layer.overtones.setAmount(settings.overtone);
   layer.overtoneBright = settings.overtoneBright;
   applyOvertoneBrightness(layer);
-  layer.overtones.setBalance(settings.overtoneBalance);
-  layer.overtones.setCount(settings.overtoneCount);
+  for (int i = 0; i < OvertoneGenerator::numPartials; ++i)
+    layer.overtones.setPartialLevel(i, settings.partials[(size_t)i]);
   layer.noise.setAmount(settings.noise);
 
   if (parametersDiffer(layer.adsrParams.attack, settings.attack) ||

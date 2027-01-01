@@ -82,7 +82,7 @@ DustySynthAudioProcessor::DustySynthAudioProcessor()
 DustySynthAudioProcessor::LayerParameters
 DustySynthAudioProcessor::findLayerParameters(const juce::String &suffix,
                                               const juce::String &waveId) {
-  const auto find = [this, &suffix](const char *id) {
+  const auto find = [this, &suffix](const juce::String &id) {
     auto *value = apvts.getRawParameterValue(id + suffix);
     jassert(value != nullptr);
     return value;
@@ -102,8 +102,8 @@ DustySynthAudioProcessor::findLayerParameters(const juce::String &suffix,
   p.resonance = find("RESONANCE");
   p.overtone = find("OVERTONE");
   p.overtoneBright = find("OVERTONE_BRIGHT");
-  p.overtoneBalance = find("OVERTONE_BALANCE");
-  p.overtoneCount = find("OVERTONE_COUNT");
+  for (int i = 0; i < 6; ++i)
+    p.partials[(size_t)i] = find("PARTIAL_" + juce::String(i + 1));
   p.noise = find("NOISE");
   p.thick = find("THICK");
   p.sub = find("SUB");
@@ -132,8 +132,8 @@ DustySynthAudioProcessor::readLayerSettings(const LayerParameters &p) {
   s.resonance = p.resonance->load();
   s.overtone = p.overtone->load();
   s.overtoneBright = p.overtoneBright->load();
-  s.overtoneBalance = p.overtoneBalance->load();
-  s.overtoneCount = juce::roundToInt(p.overtoneCount->load());
+  for (size_t i = 0; i < s.partials.size(); ++i)
+    s.partials[i] = p.partials[i] != nullptr ? p.partials[i]->load() : 1.0f;
   s.noise = p.noise->load();
   s.thick = p.thick->load();
   s.sub = p.sub->load();

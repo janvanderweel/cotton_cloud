@@ -138,7 +138,7 @@ private:
   void paintPresetBar(juce::Graphics &);
 
   static constexpr int numLayers = 2;
-  static constexpr int knobsPerLayer = 22;
+  static constexpr int knobsPerLayer = 26;
   static constexpr int numKnobs = numLayers * knobsPerLayer;
   static constexpr int mixIndex = numKnobs;
   static constexpr int modDepthIndex = numKnobs + 1;
@@ -156,6 +156,7 @@ private:
   bool isShown(int knobIndex) const;
   void updateEnvelopeView(int layer);
   void updateMixMode();
+  void updateOvertoneEmphasis(int layer);
   void updateEnvelopeMarker(int layer);
   int activeLayerIndex() const;
   void capturePresetBaseline();
@@ -258,6 +259,8 @@ private:
   std::array<juce::Rectangle<int>, numLayers> filterCaptionRects;
   std::array<juce::Rectangle<int>, numLayers> filterTypeRects;
   std::array<juce::Rectangle<int>, numLayers> textureCaptionRects;
+  std::array<juce::Rectangle<int>, numLayers> overtoneCaptionRects;
+  std::array<juce::Rectangle<int>, numLayers> overtoneRuleRects;
 
   juce::Rectangle<int> headerRect;
   juce::Rectangle<int> displayRect;

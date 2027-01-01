@@ -19,9 +19,10 @@ design suite. Twelve voices, two layers.
     Per-layer type: LP24, LP12, band-pass, high-pass or notch. The envelopes
     have exponential segments, not straight lines, and resonance drives the
     ladder filter.
-*   **Overtone shaping:** a phase-locked partial stack (harmonics 2–7) with
-    amount, brightness, odd/even balance and partial count, plus per-layer
-    filtered pink NOISE.
+*   **Overtone shaping:** a phase-locked partial stack (harmonics 2–7) under
+    its own OVERTONES group: AMOUNT is the master, six faders set the shape one
+    partial at a time, and BRIGHT tilts the whole shape. The faders fade when
+    AMOUNT is zero. Plus per-layer filtered pink NOISE.
 *   **Modulation:** velocity shapes note level and filter brightness with
     independent sensitivity controls. A shared LFO animates the A/B mix (BEAT,
     RATIO or TIME rate modes, SHAPE, RANDOM, SPREAD), and TIDE moves the two

@@ -17,7 +17,7 @@
 namespace {
 
 constexpr int kNumLayers = 2;
-constexpr int kKnobsPerLayer = 22;
+constexpr int kKnobsPerLayer = 26;
 
 // Knob kinds 0-3 are the amplitude envelope and 16-19 the filter envelope.
 // Both sets share the same sliders area; the switch above it picks the set.
@@ -30,6 +30,16 @@ constexpr int kNumEnvelopeStages = 4;
 // THICK and SUB, appended after the filter envelope
 constexpr int kThickKind = 20;
 constexpr int kSubKind = 21;
+
+// The six partial faders. Kinds 8 and 9 were the old BALANCE and COUNT, which
+// the faders replace, so the first two reuse those slots and the other four
+// are appended; kPartialKind() hides that from everything else.
+constexpr int kPartialKinds[6] = {8, 9, 22, 23, 24, 25};
+constexpr int kPartialKind(int partial) { return kPartialKinds[partial]; }
+
+constexpr bool isPartialKind(int kind) {
+  return kind == 8 || kind == 9 || (kind >= 22 && kind <= 25);
+}
 
 constexpr bool isFilterEnvKind(int kind) {
   return kind >= kFilterEnvFirst && kind < kFilterEnvFirst + kNumEnvelopeStages;
@@ -46,21 +56,23 @@ using LAF = dusty::LookAndFeel;
 
 const char *const paramIds[kNumLayers][kKnobsPerLayer] = {
     {"ATTACK", "DECAY", "SUSTAIN", "RELEASE", "CUTOFF", "RESONANCE",
-     "OVERTONE", "OVERTONE_BRIGHT", "OVERTONE_BALANCE", "OVERTONE_COUNT",
+     "OVERTONE", "OVERTONE_BRIGHT", "PARTIAL_1", "PARTIAL_2",
      "NOISE", "TUNE", "FINE", "FILTER_ENV", "KEY_TRACK", "PAN",
      "FILTER_ATK", "FILTER_DCY", "FILTER_SUS", "FILTER_REL", "THICK",
-     "SUB"},
+     "SUB", "PARTIAL_3", "PARTIAL_4", "PARTIAL_5", "PARTIAL_6"},
     {"ATTACK_B", "DECAY_B", "SUSTAIN_B", "RELEASE_B", "CUTOFF_B",
-     "RESONANCE_B", "OVERTONE_B", "OVERTONE_BRIGHT_B", "OVERTONE_BALANCE_B",
-     "OVERTONE_COUNT_B", "NOISE_B", "TUNE_B", "FINE_B", "FILTER_ENV_B",
+     "RESONANCE_B", "OVERTONE_B", "OVERTONE_BRIGHT_B", "PARTIAL_1_B",
+     "PARTIAL_2_B", "NOISE_B", "TUNE_B", "FINE_B", "FILTER_ENV_B",
      "KEY_TRACK_B", "PAN_B", "FILTER_ATK_B", "FILTER_DCY_B", "FILTER_SUS_B",
-     "FILTER_REL_B", "THICK_B", "SUB_B"}};
+     "FILTER_REL_B", "THICK_B", "SUB_B", "PARTIAL_3_B", "PARTIAL_4_B",
+     "PARTIAL_5_B", "PARTIAL_6_B"}};
 
 const juce::String knobNames[kKnobsPerLayer] = {
     "ATTACK",  "DECAY",  "SUSTAIN", "RELEASE", "CUTOFF", "RESONANCE",
-    "AMOUNT",  "BRIGHT", "BALANCE", "COUNT",   "NOISE",
+    "AMOUNT",  "BRIGHT", "1",       "2",       "NOISE",
     "TUNE",    "FINE",   "ENV",     "KEY",    "PAN",
-    "ATTACK",  "DECAY",  "SUSTAIN", "RELEASE", "THICK",   "SUB"};
+    "ATTACK",  "DECAY",  "SUSTAIN", "RELEASE", "THICK",   "SUB",
+    "3",       "4",      "5",       "6"};
 
 const char *const modParamIds[] = {
     "MIX_DEPTH", "RATE_DIV", "MIX_RANDOM", "TIDE",      "VEL_AMP",
@@ -91,9 +103,10 @@ static_assert(std::size(modDefaults) == ModKnob::count,
               "one default per mod knob");
 
 const double defaultValues[kKnobsPerLayer] = {0.1, 0.1, 1.0, 0.4, 2000.0,
-                                              0.1, 0.0, 0.5, 0.5, 6.0,
+                                              0.1, 0.0, 0.5, 1.0, 1.0,
                                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-                                              0.1, 0.1, 1.0, 0.4, 0.0, 0.0};
+                                              0.1, 0.1, 1.0, 0.4, 0.0, 0.0,
+                                              1.0, 1.0, 1.0, 1.0};
 
 juce::String formatPercent(double value) {
   return juce::String(juce::roundToInt(value * 100.0)) + " %";
@@ -167,24 +180,18 @@ juce::String formatKnobValue(int kind, double value) {
   case kSubKind:
     return formatPercent(value);
 
+  case 8: // the partial faders
+  case 9:
+  case 22:
+  case 23:
+  case 24:
+  case 25:
+    return formatPercent(value);
+
   case 4: // cutoff
     if (value >= 1000.0)
       return juce::String(value / 1000.0, 2) + " kHz";
     return juce::String(juce::roundToInt(value)) + " Hz";
-
-  case 8: { // odd/even balance
-    const double offset = value - 0.5;
-
-    if (std::abs(offset) < 0.02)
-      return "BALANCED";
-
-    const int percent = juce::roundToInt(std::abs(offset) * 200.0);
-    return juce::String(offset < 0.0 ? "EVEN " : "ODD ") +
-           juce::String(percent) + " %";
-  }
-
-  case 9: // overtone count
-    return juce::String(juce::roundToInt(value));
 
   case 11: // tune
     return formatSigned(value, " ST");
@@ -373,8 +380,8 @@ DustyEditorView::DustyEditorView(
       else if (kind == 4)
         applyVisualSkew(slider, 0.30);
 
-      const bool bipolar = kind == 8 || kind == 11 || kind == 12 ||
-                           kind == 13 || kind == 15;
+      const bool bipolar = kind == 11 || kind == 12 || kind == 13 ||
+                           kind == 15;
 
       // fine tune needs single cents, so its detent is much narrower
       if (bipolar)
@@ -383,8 +390,7 @@ DustyEditorView::DustyEditorView(
       slider.getProperties().set(
           dusty::knobStyleProperty,
           (int)(bipolar ? dusty::KnobStyle::bipolar
-                          : kind == 9 ? dusty::KnobStyle::stepped
-                                      : dusty::KnobStyle::continuous));
+                        : dusty::KnobStyle::continuous));
       slider.getProperties().set(
           dusty::defaultProportionProperty,
           slider.valueToProportionOfLength(defaultValues[kind]));
@@ -398,14 +404,11 @@ DustyEditorView::DustyEditorView(
         userDragging = true;
         setActiveControl(index);
       };
-      // the envelope is four vertical sliders, and the overtone count is a
-      // bar of six cells; everything else stays a rotary
-      if (stage >= 0) {
+      // the envelope is four vertical sliders and the overtone stack is six
+      // more; everything else stays a rotary
+      if (stage >= 0 || isPartialKind(kind)) {
         slider.setSliderStyle(juce::Slider::LinearVertical);
         slider.setSliderSnapsToMousePosition(false);
-      } else if (kind == 9) {
-        slider.setSliderStyle(juce::Slider::LinearHorizontal);
-        slider.getProperties().set(dusty::segmentsProperty, 6);
       }
 
       slider.onDragEnd = [this] { userDragging = false; };
@@ -420,6 +423,9 @@ DustyEditorView::DustyEditorView(
           repaint(envCurveRects[(size_t)layer]);
           updateEnvelopeMarker(layer);
         }
+
+        if (kind == 6)
+          updateOvertoneEmphasis(layer);
       };
     }
 
@@ -632,6 +638,11 @@ DustyEditorView::DustyEditorView(
     updateWanderSwitches();
   }
 
+  // the attachments have set their values by now, so the faders can be faded
+  // or not according to whether their AMOUNT is up
+  for (int layer = 0; layer < numLayers; ++layer)
+    updateOvertoneEmphasis(layer);
+
   presetPrevButton.setButtonText(juce::String::charToString(0x2039));
   presetNextButton.setButtonText(juce::String::charToString(0x203a));
   presetSaveButton.setButtonText("SAVE");
@@ -751,8 +762,10 @@ DustyEditorView::DustyEditorView(
     compareButton.setToggleState(false, juce::dontSendNotification);
     updateMixMode();
 
-    for (int layer = 0; layer < numLayers; ++layer)
+    for (int layer = 0; layer < numLayers; ++layer) {
       updateEnvelopeMarker(layer);
+      updateOvertoneEmphasis(layer);
+    }
 
     repaint();
   };
@@ -977,33 +990,48 @@ void DustyEditorView::resized() {
     placeLayerCell(layer, 14, filter.getX() + filterCell, top + 124,
                    filterCell, 44);
 
-    // texture: what is added to the oscillator. THICK sits first, nearest the
-    // oscillator it copies, then the overtone stack, the count as a bar, and
-    // the noise.
+    // Texture, in two tiers. The top row holds the plain amounts, ordered by
+    // where they sit against the fundamental: SUB below it, THICK at it, NOISE
+    // across everything. Below them, under a caption of its own, the overtone
+    // stack: AMOUNT is its master and BRIGHT tilts it, then the six faders that
+    // set its shape. AMOUNT at zero fades the faders, the same way WANDER at
+    // zero fades the MOVES switches.
     const auto texture = content(textureColumn);
     const int cell = texture.getWidth() / 4;
     textureCaptionRects[(size_t)layer] = {texture.getX(), rowY + 4,
                                           texture.getWidth(), 12};
 
-    placeLayerCell(layer, kThickKind, texture.getX(), top + 4, cell, 44);
+    const int plainKinds[3] = {kSubKind, kThickKind, 10};
 
     for (int slot = 0; slot < 3; ++slot)
-      placeLayerCell(layer, 6 + slot, texture.getX() + (slot + 1) * cell,
+      placeLayerCell(layer, plainKinds[slot], texture.getX() + slot * cell,
                      top + 4, cell, 44);
 
-    {
-      const auto index = (size_t)(layer * knobsPerLayer + 9);
-      const int y = top + 100;
+    overtoneCaptionRects[(size_t)layer] = {texture.getX(), top + 92,
+                                           texture.getWidth(), 12};
 
-      nameRects[index] = {texture.getX(), y, 2 * cell, 12};
-      knobRects[index] = {texture.getX() + 4, y + 16, 2 * cell - 8, 20};
-      valueRects[index] = {texture.getX(), y + 40, 2 * cell, 14};
+    // the master and the tilt, then a hairline, then the shape
+    placeLayerCell(layer, 6, texture.getX(), top + 108, cell, 40);
+    placeLayerCell(layer, 7, texture.getX() + cell, top + 108, cell, 40);
+
+    const int faderX = texture.getX() + 2 * cell + 10;
+    const int faderWidth = texture.getWidth() - 2 * cell - 10;
+    const int faderCell = faderWidth / OvertoneGenerator::numPartials;
+
+    overtoneRuleRects[(size_t)layer] = {texture.getX() + 2 * cell + 2,
+                                        top + 110, 1, 80};
+
+    for (int partial = 0; partial < OvertoneGenerator::numPartials; ++partial) {
+      const auto index =
+          (size_t)(layer * knobsPerLayer + kPartialKind(partial));
+
+      knobRects[index] = {faderX + partial * faderCell, top + 108, faderCell,
+                          66};
+      nameRects[index] = {faderX + partial * faderCell, top + 176, faderCell,
+                          14};
+      valueRects[index] = {};
       knobs[index].setBounds(knobRects[index]);
     }
-
-    placeLayerCell(layer, 10, texture.getX() + 2 * cell, top + 100, cell, 44);
-    placeLayerCell(layer, kSubKind, texture.getX() + 3 * cell, top + 100, cell,
-                   44);
   }
 
   // voice column: mode, glide and oscillator sync
@@ -1437,6 +1465,27 @@ void DustyEditorView::paintChannel(juce::Graphics &g,
   drawCaption(textureCaptionRects[(size_t)layer], "TEXTURE",
               SectionIcon::texture);
 
+  // the overtone stack's own caption and the hairline that separates its
+  // master and tilt from the faders that set its shape
+  {
+    const auto sub = overtoneCaptionRects[(size_t)layer];
+    const int textWidth = 9 * 7 + 8;
+
+    LAF::drawTracked(g, "OVERTONES", LAF::sans(8.0f, true),
+                     ink.withAlpha(isDim ? 0.26f : 0.42f),
+                     sub.withWidth(textWidth),
+                     juce::Justification::centredLeft, 2.0f);
+
+    if (sub.getWidth() > textWidth) {
+      g.setColour(ink.withAlpha(isDim ? 0.07f : 0.11f));
+      g.fillRect(sub.getX() + textWidth, sub.getCentreY(),
+                 sub.getWidth() - textWidth, 1);
+    }
+
+    g.setColour(ink.withAlpha(isDim ? 0.07f : 0.13f));
+    g.fillRect(overtoneRuleRects[(size_t)layer]);
+  }
+
   paintEnvelopeCurve(g, layer);
 
   for (int kind = 0; kind < knobsPerLayer; ++kind)
@@ -1763,6 +1812,10 @@ void DustyEditorView::refreshPresetDisplay() {
   activeUntilMs = 0;
   capturePresetBaseline();
   updateChannelEmphasis();
+
+  for (int layer = 0; layer < numLayers; ++layer)
+    updateOvertoneEmphasis(layer);
+
   repaint();
 }
 
@@ -1809,6 +1862,20 @@ bool DustyEditorView::isShown(int knobIndex) const {
   return envelopeStage(kind) < 0 ||
          isFilterEnvKind(kind) ==
              showsFilterEnvelope(knobIndex / knobsPerLayer);
+}
+
+void DustyEditorView::updateOvertoneEmphasis(int layer) {
+  // AMOUNT is the stack's master: at zero the faders shape something nobody
+  // hears, so they fade. The same 0.45 the MOVES switches use when WANDER is
+  // at zero, and setAlpha rather than dimmedProperty, which already means
+  // "this is the layer you are not working on".
+  const float alpha =
+      knobs[(size_t)(layer * knobsPerLayer + 6)].getValue() > 0.0 ? 1.0f
+                                                                  : 0.45f;
+
+  for (int partial = 0; partial < OvertoneGenerator::numPartials; ++partial)
+    knobs[(size_t)(layer * knobsPerLayer + kPartialKind(partial))]
+        .setAlpha(alpha);
 }
 
 void DustyEditorView::updateMixMode() {
@@ -2091,6 +2158,8 @@ juce::String DustyEditorView::controlLabel(int index) const {
     group = "OUTPUT";
   else if (kind == kThickKind || kind == kSubKind)
     group = "TEXTURE";
+  else if (isPartialKind(kind))
+    group = "OVERTONES";
   else if (kind < 4)
     group = "ENVELOPE";
   else if (isFilterEnvKind(kind))

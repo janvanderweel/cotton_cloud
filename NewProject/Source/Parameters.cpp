@@ -43,10 +43,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "OVERTONE_BRIGHT", "Overtone Bright", 0.0f, 1.0f, 0.5f));
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "OVERTONE_BALANCE", "Overtone Balance", 0.0f, 1.0f, 0.5f));
-  params.push_back(std::make_unique<juce::AudioParameterInt>(
-      "OVERTONE_COUNT", "Overtone Count", 1, 6, 6));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "NOISE", "Noise", 0.0f, 1.0f, 0.0f));
 
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -83,10 +79,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       "OVERTONE_B", "Overtone B", 0.0f, 1.0f, 0.0f));
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "OVERTONE_BRIGHT_B", "Overtone Bright B", 0.0f, 1.0f, 0.5f));
-  params.push_back(std::make_unique<juce::AudioParameterFloat>(
-      "OVERTONE_BALANCE_B", "Overtone Balance B", 0.0f, 1.0f, 0.5f));
-  params.push_back(std::make_unique<juce::AudioParameterInt>(
-      "OVERTONE_COUNT_B", "Overtone Count B", 1, 6, 6));
   params.push_back(std::make_unique<juce::AudioParameterFloat>(
       "NOISE_B", "Noise B", 0.0f, 1.0f, 0.0f));
 
@@ -224,6 +216,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       "MASTER", "Master",
       juce::NormalisableRange<float>(minMasterDecibels, maxMasterDecibels),
       0.0f));
+
+  // The overtone stack's six partial levels, per layer. These replace the old
+  // OVERTONE_BALANCE and OVERTONE_COUNT, which were both only ever particular
+  // fader shapes: odd/even balance and "how many sound" are things the faders
+  // say directly. OVERTONE_BRIGHT stays, as a tilt over whatever shape the
+  // faders set, so one knob still sweeps the whole stack.
+  for (int layer = 0; layer < 2; ++layer)
+    for (int partial = 0; partial < 6; ++partial) {
+      const juce::String suffix = layer == 1 ? "_B" : "";
+      const juce::String number(partial + 1);
+      params.push_back(std::make_unique<juce::AudioParameterFloat>(
+          "PARTIAL_" + number + suffix,
+          "Partial " + number + (layer == 1 ? " B" : ""), 0.0f, 1.0f, 1.0f));
+    }
 
   // MIX_MODE: what the far end of the A/B fader means.
   params.push_back(std::make_unique<juce::AudioParameterChoice>(

@@ -903,7 +903,8 @@ public:
       saw.cutoff = filterCutoff;
       saw.resonance = 0.0f;
       saw.overtone = 0.6f;
-      saw.overtoneCount = 2;
+      // only the first two partials, which is what COUNT = 2 used to mean
+      saw.partials = {{1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
       saw.filterEnvelope = filterEnvelope;
       rig.voice->updateLayer(0, saw);
       rig.voice->updateLayer(1, saw);
@@ -1370,7 +1371,7 @@ public:
           heavy.cutoff = 2000.0f;
           heavy.resonance = 0.8f;
           heavy.overtone = 1.0f;
-          heavy.overtoneCount = OvertoneGenerator::numPartials;
+          heavy.partials.fill(1.0f);
           heavy.noise = 0.5f;
           heavy.thick = 1.0f; // three oscillators per layer
           heavy.filterEnvelope = 0.5f;
@@ -2291,10 +2292,18 @@ public:
       expect(plainValue(processor.apvts, "SUB") <= 0.501f);
       expect(std::abs(plainValue(processor.apvts, "TIDE_PITCH")) <= 3.001f);
 
-      const auto count = plainValue(processor.apvts, "OVERTONE_COUNT");
-      expect(count >= 1.0f && count <= 6.0f,
-             "the partial count stays whole and in range: " +
-                 juce::String(count));
+      // the faders never all fall silent, so the stack always has a shape
+      float loudestPartial = 0.0f;
+
+      for (int i = 1; i <= 6; ++i)
+        loudestPartial = juce::jmax(
+            loudestPartial,
+            plainValue(processor.apvts,
+                       ("PARTIAL_" + juce::String(i)).toRawUTF8()));
+
+      expect(loudestPartial >= 0.15f,
+             "the partial faders keep a shape: " +
+                 juce::String(loudestPartial));
     }
 
     beginTest("the master trim exists, reaches far enough, and rests at unity");
@@ -2482,8 +2491,8 @@ public:
     s.resonance = get("RESONANCE");
     s.overtone = get("OVERTONE");
     s.overtoneBright = get("OVERTONE_BRIGHT");
-    s.overtoneBalance = get("OVERTONE_BALANCE");
-    s.overtoneCount = juce::roundToInt(get("OVERTONE_COUNT"));
+    for (size_t i = 0; i < s.partials.size(); ++i)
+      s.partials[i] = get(("PARTIAL_" + juce::String((int)i + 1)).toRawUTF8());
     s.noise = get("NOISE");
     s.tune = juce::roundToInt(get("TUNE"));
     s.fine = get("FINE");
@@ -2706,7 +2715,9 @@ public:
                                 0.5f);
       expectWithinAbsoluteError(plainValue(processor.apvts, "MIX"), 0.32f,
                                 0.001f);
-      expectEquals(plainValue(processor.apvts, "OVERTONE_COUNT"), 5.0f);
+      // DUSTY BASS used to set OVERTONE_COUNT to 5; the partial faders now
+      // say that directly, and phase 5 re-voices the bank against them
+      expectEquals(plainValue(processor.apvts, "PARTIAL_1"), 1.0f);
 
       // VELVET NEBULA sets the velocity, tide and rate values
       presets.selectPreset(indexOfPreset(presets, "VELVET NEBULA"));

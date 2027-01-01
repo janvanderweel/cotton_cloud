@@ -91,11 +91,10 @@ public:
   /** 0 = dark (fast roll-off), 1 = bright (near-equal partials). */
   void setBrightness(float newBrightness);
 
-  /** 0 = even harmonics only, 0.5 = balanced, 1 = odd harmonics only. */
-  void setBalance(float newBalance);
-
-  /** How many partials sound, 1..6 (harmonics 2..count+1). */
-  void setCount(int newCount);
+  /** How loud one partial is, 0 to 1, indexed 0..numPartials-1 (harmonic
+      index + 2). The faders set the shape; setBrightness tilts the whole
+      shape, so the two work together rather than fighting. */
+  void setPartialLevel(int index, float level);
 
   float getNextSample();
   float getLevelCompensation(float baseRms) const;
@@ -115,8 +114,9 @@ private:
   float currentAmount = 0.0f;
   float targetAmount = 0.0f;
   float brightness = 0.5f;
-  float balance = 0.5f;
-  int count = numPartials;
+  // every partial present, which is the shape the old COUNT = 6 gave
+  std::array<float, numPartials> partialLevels{
+      {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f}};
 };
 
 /** A small pink-ish noise source that adds air and dust to a layer. It sits
@@ -387,8 +387,11 @@ struct LayerSettings {
   int filterType = dusty::filterLowPass24;
   float overtone = 0.0f;
   float overtoneBright = 0.5f;
-  float overtoneBalance = 0.5f;
-  int overtoneCount = OvertoneGenerator::numPartials;
+  /** How loud each partial is, harmonics 2 to 7. The default is the shape the
+      old BRIGHT/BALANCE/COUNT trio produced at its own defaults: every partial
+      present and even. */
+  std::array<float, OvertoneGenerator::numPartials> partials{
+      {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f}};
   float noise = 0.0f;
   float thick = 0.0f;      // 0 = one oscillator, 1 = fully detuned copies
   float sub = 0.0f;        // a sine an octave below, 0 = none

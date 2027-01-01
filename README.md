@@ -56,10 +56,12 @@ Each layer also has a texture section. THICK adds slightly detuned copies of
 the layer's own oscillator, so one note sounds like several playing together;
 it is off at zero, and the low end of its travel is where the beating is slow
 enough to hear as movement rather than as a wash. A layer hard-synced to the
-other ignores THICK, because sync pulls the copies back into step. Above the
-oscillator the section adds harmonics and a touch of filtered pink noise, with
-controls for amount, brightness, odd/even balance, and partial count (one to
-six). The two layers can use different waveforms, envelopes, filters, and
+other ignores THICK, because sync pulls the copies back into step. Above the oscillator
+the section adds harmonics and a touch of filtered pink noise. The harmonics
+have their own group: AMOUNT is how much of the stack you hear, six faders set
+its shape one partial at a time, and BRIGHT tilts that whole shape up or down
+the spectrum. With AMOUNT at zero the faders fade, because they are shaping
+something nobody hears. The two layers can use different waveforms, envelopes, filters, and
 texture settings, so they can provide complementary parts of a sound.
 
 ## Performance and movement
@@ -193,8 +195,8 @@ and each one shows one feature of the engine clearly.
 | | Vowel Drift | band-pass formants moving with TIDE |
 | | Slow Open | a fast amp, a slow filter envelope: the brightness swells in, a little differently each note (WANDER on FILTER ENV) |
 | Keys & Plucks | Warm Keys | velocity response |
-| | Tonewheel | the overtone count as drawbars |
-| | Glass Bell | the odd/even overtone balance |
+| | Tonewheel | the partial faders as drawbars |
+| | Glass Bell | odd partials only |
 | | Wood Pluck | band-pass pluck |
 | | Pluck Sweep | the note holds while the filter envelope plucks |
 | Bass | Dusty Bass | overtones on a round bass |

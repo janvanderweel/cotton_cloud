@@ -86,8 +86,7 @@ private:
     std::atomic<float> *resonance = nullptr;
     std::atomic<float> *overtone = nullptr;
     std::atomic<float> *overtoneBright = nullptr;
-    std::atomic<float> *overtoneBalance = nullptr;
-    std::atomic<float> *overtoneCount = nullptr;
+    std::array<std::atomic<float> *, 6> partials{};
     std::atomic<float> *noise = nullptr;
     std::atomic<float> *thick = nullptr;
     std::atomic<float> *sub = nullptr;

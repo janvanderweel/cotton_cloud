@@ -399,16 +399,35 @@ routing path.
 
 ## Phase 4 — The ambitious one
 
-- [ ] **4.1 Partial faders instead of COUNT.** Replace AMOUNT's companions
-      BRIGHT, BALANCE and COUNT with six level faders, one per partial. Fewer
-      concepts, far more spectra, drawbars inside a subtractive synth, and a
-      panel element nobody else has.
-      *Files:* `Source/SynthVoice.cpp` (`OvertoneGenerator`),
-      `Source/Parameters.cpp`, `Source/PluginEditor.cpp`,
-      `Source/PresetManager.cpp`.
-      *Risk:* breaks the texture section of every preset. Accepted: no migration
-      is written, and the bank is rebuilt in phase 5. Keep AMOUNT as the single
-      "how much texture" control above the faders.
+- [x] **4.1 Partial faders, with BRIGHT kept as a tilt.** BALANCE and COUNT are
+      gone: odd/even balance and "how many sound" are both just fader shapes,
+      which the faders now say directly. BRIGHT stayed, as a tilt applied over
+      whatever shape the faders set, so one knob still sweeps the whole stack.
+      That was the user's call and the right one: BRIGHT and BALANCE were
+      *gestures*, and six faders alone would have traded speed for reach.
+
+      *The hierarchy, which was the user's idea.* The column now has two tiers.
+      The top row holds the plain amounts, ordered by where they sit against the
+      fundamental: SUB below it, THICK at it, NOISE across everything. Below
+      them, under an OVERTONES sub-caption of its own, the stack: AMOUNT as its
+      master and BRIGHT as its tilt, then a hairline, then the six faders. At
+      AMOUNT zero the faders fade, the same 0.45 the MOVES switches use when
+      WANDER is at zero.
+      *Labelled 1 to 6*, not by harmonic number, at the user's preference.
+
+      *Two traps this hit.* The faders reuse kinds 8 and 9, the old BALANCE and
+      COUNT slots, with the other four appended, hidden behind `kPartialKind()`.
+      And `dimmedProperty` could not carry the fade, because it already means
+      "the layer you are not working on"; `setAlpha` is what the MOVES switches
+      use and what this uses now. The fade also has to be initialised at
+      construction, not only on change, or a patch that loads with AMOUNT at
+      zero shows crisp faders.
+
+      *Breakage, as accepted:* OVERTONE_BALANCE and OVERTONE_COUNT are removed
+      outright, from the parameter layout, the factory table, the shuffle table
+      and the tests. No migration. The bank is re-voiced in phase 5; for now the
+      presets all sound, and the audit still passes (-23.9 to -9.x dB rms, worst
+      peak -2.0 dB).
 
 ## Phase 5 — A new factory bank
 
