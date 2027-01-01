@@ -39,6 +39,12 @@ inline juce::StringArray tapeLoopLabels() {
 /** Length of each loop in quarter notes, in label order. */
 inline constexpr double tapeLoopBeats[6] = {0.5, 1.0, 2.0, 4.0, 8.0, 16.0};
 
+/** How far the right channel's wobble sits away from the left's, per
+    component, in cycles. See the note in TapeMemory::process. */
+inline constexpr double wowChannelOffset = 0.41;
+inline constexpr double wow2ChannelOffset = 0.67;
+inline constexpr double flutterChannelOffset = 0.23;
+
 class TapeMemory {
 public:
   /** The defaults are those of the plug-in parameters. */
@@ -166,11 +172,25 @@ public:
       wowPhase2 -= std::floor(wowPhase2);
       flutterPhase -= std::floor(flutterPhase);
 
-      const double motion =
-          (double)wobble *
-          (wowDepth * (0.7 * std::sin(twoPi * wowPhase) +
-                       0.3 * std::sin(twoPi * wowPhase2)) +
-           flutterDepth * std::sin(twoPi * flutterPhase));
+      // Each channel reads the loop at its own point in the wobble. Sharing
+      // one phase, which is what this did before, wavered both channels
+      // together and kept the tape sitting in the centre of the image; a real
+      // machine's two tracks never drift in step. The offsets are deliberately
+      // not half a cycle, because exact antiphase mirrors the channels and
+      // reads as a stereo effect rather than as tape.
+      for (int channel = 0; channel < numChannels; ++channel) {
+        const double shift = channel == 0 ? 0.0 : 1.0;
+
+        motion[(size_t)channel] =
+            (double)wobble *
+            (wowDepth *
+                 (0.7 * std::sin(twoPi * (wowPhase + shift * wowChannelOffset)) +
+                  0.3 * std::sin(twoPi *
+                                 (wowPhase2 + shift * wow2ChannelOffset))) +
+             flutterDepth *
+                 std::sin(twoPi *
+                          (flutterPhase + shift * flutterChannelOffset)));
+      }
 
       const float held = frozenAmount;
       const float inputGain = std::sqrt(1.0f - feedback * feedback) *
@@ -198,7 +218,7 @@ public:
 
         // the sound that plays back is read a little off the loop's own
         // position, which is what makes the pitch waver
-        const float wet = readAt(line, delay + motion);
+        const float wet = readAt(line, delay + motion[(size_t)channel]);
 
         line[(size_t)writeIndex] = dry * inputGain + aged * loopGain;
         data[i] = dry + mix * fade * wet;
@@ -260,6 +280,9 @@ private:
   double wowPhase = 0.0;
   double wowPhase2 = 0.3;
   double flutterPhase = 0.6;
+
+  // the wobble's displacement per channel, filled in once per sample
+  std::array<double, 2> motion{};
 
   float smoothing = 0.01f;
   float glide = 0.0001f;
