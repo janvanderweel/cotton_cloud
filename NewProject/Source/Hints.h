@@ -176,6 +176,8 @@ inline juce::String hintFor(juce::String id) {
       {"PRESET_PREV", "Go to the previous preset."},
       {"PRESET_NEXT", "Go to the next preset."},
       {"PRESET_SAVE", "Save the current sound as your own preset."},
+      {"PRESET_COMPARE", "Flips between what you have now and the preset as "
+                         "it was saved, so you can hear what you changed."},
       {"PRESET_DISPLAY", "Click to pick a preset from the list."},
   };
 

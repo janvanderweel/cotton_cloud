@@ -2127,7 +2127,66 @@ public:
       expect(late > early * 1.3 && late < early * 1.8);
     }
 
-    beginTest("the master trim exists, reaches far enough, and rests at unity");
+    // indexOfPreset belongs to PresetTests, so these look the name up here
+    auto findPreset = [](const PresetManager &presets, const juce::String &name) {
+      for (int i = 0; i < presets.getNumPresets(); ++i)
+        if (presets.getName(i) == name)
+          return i;
+
+      return -1;
+    };
+
+    beginTest("COMPARE flips between the edit and the preset as it was saved");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+
+      auto setCutoff = [&](float hz) {
+        auto *parameter = processor.apvts.getParameter("CUTOFF");
+        parameter->setValueNotifyingHost(
+            parameter->getNormalisableRange().convertTo0to1(hz));
+      };
+
+      presets.selectPreset(findPreset(presets, "DUSTY BASS"));
+      const auto saved = plainValue(processor.apvts, "CUTOFF");
+
+      // an edit, then a flip back to what the preset had
+      setCutoff(saved + 900.0f);
+      const auto edited = plainValue(processor.apvts, "CUTOFF");
+      expect(std::abs(edited - saved) > 100.0f, "the edit took");
+
+      expect(presets.toggleComparison(), "the first press shows the held one");
+      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), saved,
+                                1.0f);
+
+      // and back again: flipping keeps both sides rather than discarding one
+      expect(!presets.toggleComparison(), "the second press comes back");
+      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), edited,
+                                1.0f);
+
+      expect(presets.toggleComparison());
+      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), saved,
+                                1.0f);
+    }
+
+    beginTest("loading a preset makes it the thing COMPARE comes back to");
+    {
+      TestProcessor processor;
+      PresetManager presets(processor.apvts);
+
+      presets.selectPreset(findPreset(presets, "DUSTY BASS"));
+      const auto bass = plainValue(processor.apvts, "CUTOFF");
+
+      presets.selectPreset(findPreset(presets, "HALO CHOIR"));
+      const auto choir = plainValue(processor.apvts, "CUTOFF");
+      expect(std::abs(choir - bass) > 1.0f, "the two presets differ");
+
+      // comparing now should not reach back past the load to the older preset
+      presets.toggleComparison();
+      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), choir,
+                                1.0f);
+    }
+
     {
       TestProcessor processor;
       auto *parameter = dynamic_cast<juce::RangedAudioParameter *>(

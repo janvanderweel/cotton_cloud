@@ -64,6 +64,19 @@ public:
       progress has finished, so it is safe to clear from a destructor. */
   void setPresetChangedCallback(std::function<void()> newCallback);
 
+  //== compare ================================================================
+  /** Remembers every parameter's current setting, so COMPARE can put it back.
+      Called when a preset loads, so what you compare against is the preset as
+      it was saved. */
+  void holdCurrentAsComparison();
+
+  /** Swaps the live settings with the held ones. Returns true when you are now
+      hearing the held version. Swapping rather than restoring means you can
+      flip back and forth without losing either side. */
+  bool toggleComparison();
+
+  bool isShowingComparison() const { return showingComparison; }
+
   static juce::File getUserPresetDirectory();
 
 private:
@@ -79,6 +92,7 @@ private:
 
   void rebuildList();
   void applyValues(const ParameterValues &overrides);
+  ParameterValues captureCurrent() const;
   bool applyUserPreset(const juce::File &);
   void setCurrent(int index);
   int indexOfName(const juce::String &name) const;
@@ -86,6 +100,9 @@ private:
   void notify();
 
   juce::AudioProcessorValueTreeState &apvts;
+
+  ParameterValues heldValues;     // the other side of the compare
+  bool showingComparison = false;
 
   // guards presets, currentIndex and currentName, which the host and the
   // message thread both touch

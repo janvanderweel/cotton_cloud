@@ -238,6 +238,7 @@ private:
   juce::Rectangle<int> freezeRect;
 
   juce::TextButton presetPrevButton, presetNextButton, presetSaveButton;
+  juce::TextButton compareButton;
   std::unique_ptr<juce::TextEditor> nameEditor;
 
   std::array<juce::Rectangle<int>, numKnobs> knobRects;
@@ -278,6 +279,7 @@ private:
   juce::Rectangle<int> presetPrevRect;
   juce::Rectangle<int> presetNextRect;
   juce::Rectangle<int> presetSaveRect;
+  juce::Rectangle<int> compareRect;
 
   juce::Rectangle<int> footerRect;
 

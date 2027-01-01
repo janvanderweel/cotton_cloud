@@ -550,6 +550,34 @@ bool PresetManager::currentIsUserPreset() const {
          presets[(size_t)currentIndex].isUser;
 }
 
+PresetManager::ParameterValues PresetManager::captureCurrent() const {
+  ParameterValues values;
+
+  for (auto *parameter : apvts.processor.getParameters())
+    if (auto *ranged = dynamic_cast<juce::RangedAudioParameter *>(parameter))
+      values.emplace_back(ranged->paramID,
+                          ranged->convertFrom0to1(ranged->getValue()));
+
+  return values;
+}
+
+void PresetManager::holdCurrentAsComparison() {
+  heldValues = captureCurrent();
+  showingComparison = false;
+}
+
+bool PresetManager::toggleComparison() {
+  if (heldValues.empty())
+    return false;
+
+  auto live = captureCurrent();
+  applyValues(heldValues);
+  heldValues = std::move(live);
+  showingComparison = !showingComparison;
+
+  return showingComparison;
+}
+
 void PresetManager::setPresetChangedCallback(
     std::function<void()> newCallback) {
   const juce::ScopedLock lock(callbackLock);
@@ -579,6 +607,10 @@ void PresetManager::selectPreset(int index, bool shouldNotify) {
 
   ++loadCount;
   setCurrent(index);
+
+  // what COMPARE puts back is the preset as it was saved, so the hold is taken
+  // here rather than when the button is first pressed
+  holdCurrentAsComparison();
 
   if (shouldNotify)
     notify();

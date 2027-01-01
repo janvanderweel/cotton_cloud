@@ -635,9 +635,11 @@ DustyEditorView::DustyEditorView(
   presetPrevButton.setButtonText(juce::String::charToString(0x2039));
   presetNextButton.setButtonText(juce::String::charToString(0x203a));
   presetSaveButton.setButtonText("SAVE");
+  compareButton.setButtonText("COMPARE");
 
   for (auto *button :
-       {&presetPrevButton, &presetNextButton, &presetSaveButton}) {
+       {&presetPrevButton, &presetNextButton, &presetSaveButton,
+        &compareButton}) {
     button->setColour(juce::TextButton::buttonColourId,
                       juce::Colours::transparentBlack);
     button->setColour(juce::TextButton::textColourOffId,
@@ -653,6 +655,22 @@ DustyEditorView::DustyEditorView(
     audioProcessor.presetManager.next();
   };
   presetSaveButton.onClick = [this] { beginPresetSave(); };
+
+  // flips between what you have now and the preset as it was saved, so an
+  // edit (or a shuffle) is never a one-way door
+  compareButton.onClick = [this] {
+    const bool held = audioProcessor.presetManager.toggleComparison();
+    compareButton.setToggleState(held, juce::dontSendNotification);
+
+    // the sliders and selectors follow their parameters on their own; this is
+    // for the views derived from them
+    updateMixMode();
+
+    for (int layer = 0; layer < numLayers; ++layer)
+      updateEnvelopeMarker(layer);
+
+    repaint();
+  };
 
   audioProcessor.presetManager.setPresetChangedCallback(
       [this] { refreshPresetDisplay(); });
@@ -704,6 +722,7 @@ DustyEditorView::DustyEditorView(
   registerHint(presetPrevButton, "PRESET_PREV");
   registerHint(presetNextButton, "PRESET_NEXT");
   registerHint(presetSaveButton, "PRESET_SAVE");
+  registerHint(compareButton, "PRESET_COMPARE");
 
   for (int i = 0; i < numModKnobs; ++i)
     registerHint(modKnobs[(size_t)i], modParamIds[i]);
@@ -739,17 +758,19 @@ void DustyEditorView::resized() {
 
   displayRect = {headerRect.getRight() - 246, headerRect.getY() + 6, 246, 52};
 
-  const int presetGroupWidth = 26 + 4 + 26 + 10 + 58;
+  const int presetGroupWidth = 26 + 4 + 26 + 10 + 58 + 8 + 72;
   const int presetX = displayRect.getX() - 18 - presetGroupWidth;
 
   presetCaptionRect = {presetX, displayRect.getY() + 1, presetGroupWidth, 10};
   presetPrevRect = {presetX, displayRect.getY() + 18, 26, 26};
   presetNextRect = {presetX + 30, displayRect.getY() + 18, 26, 26};
   presetSaveRect = {presetX + 66, displayRect.getY() + 18, 58, 26};
+  compareRect = {presetX + 132, displayRect.getY() + 18, 72, 26};
 
   presetPrevButton.setBounds(presetPrevRect);
   presetNextButton.setBounds(presetNextRect);
   presetSaveButton.setBounds(presetSaveRect);
+  compareButton.setBounds(compareRect);
 
   // The output trim lives in the header rather than in a column: it is a trim
   // on everything the instrument makes, not a part of the voice, and the
