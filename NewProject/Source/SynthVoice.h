@@ -399,6 +399,13 @@ public:
 
   SynthVoice();
 
+  /** Fixes everything this voice decides at random: its wander starting
+      points, its LFO phase offset and its noise seeds. A voice normally seeds
+      itself randomly, so that voices do not drift and hiss in lockstep; this
+      exists so a test can make a measurement of the wander repeatable instead
+      of depending on where the wander happens to travel. */
+  void setRandomSeed(juce::int64 newSeed);
+
   bool canPlaySound(juce::SynthesiserSound *sound) override;
   void startNote(int midiNoteNumber, float velocity,
                  juce::SynthesiserSound *sound,
@@ -513,6 +520,10 @@ private:
 
   void updateFilterCutoff(Layer &layer);
   void applyOvertoneBrightness(Layer &layer);
+
+  /** Derives the wander starting points, the LFO phase offset and the noise
+      seeds from the current state of `random`. */
+  void seedFromRandom();
 
   /** Moves both layers' wander on by one block and applies it. */
   void advanceWander(int numSamples);

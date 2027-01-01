@@ -412,6 +412,15 @@ SynthVoice::SynthVoice() {
   // the default juce::Random seed is 1 for every instance, which would make
   // all voices drift and hiss in lockstep
   random.setSeedRandomly();
+  seedFromRandom();
+}
+
+void SynthVoice::setRandomSeed(juce::int64 newSeed) {
+  random.setSeed(newSeed);
+  seedFromRandom();
+}
+
+void SynthVoice::seedFromRandom() {
   lfoOffset = random.nextFloat();
 
   for (auto &source : wanderSources)
