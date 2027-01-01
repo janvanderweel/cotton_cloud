@@ -102,6 +102,8 @@ private:
   static LayerSettings readLayerSettings(const LayerParameters &);
   void applyDrive(juce::AudioBuffer<float> &buffer);
   void applyMaster(juce::AudioBuffer<float> &buffer);
+  float modWheelDepth(const juce::MidiBuffer &midi, float depth,
+                      int numSamples);
 
   std::array<LayerParameters, 2> layerParameters;
   std::atomic<float> *mixParameter = nullptr;
@@ -123,6 +125,7 @@ private:
   std::atomic<float> *glideParameter = nullptr;
   std::atomic<float> *driveParameter = nullptr;
   std::atomic<float> *masterParameter = nullptr;
+  std::atomic<float> *bendRangeParameter = nullptr;
   std::atomic<float> *tidePitchParameter = nullptr;
   std::atomic<float> *fermentParameter = nullptr;
   std::atomic<float> *fermentTimeParameter = nullptr;
@@ -139,6 +142,7 @@ private:
 
   juce::SmoothedValue<float> driveSmoothed;
   juce::SmoothedValue<float> masterSmoothed;
+  juce::SmoothedValue<float> modWheelSmoothed;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DustySynthAudioProcessor)
 };

@@ -207,6 +207,19 @@ migrateLegacyRate(std::vector<std::pair<juce::String, float>> &values) {
       values.push_back(std::move(entry));
 }
 
+/** How far the mix LFO should swing, given the patch's DEPTH and where the
+    mod wheel sits (0 to 1).
+
+    The wheel interpolates from the patch's own depth up towards full rather
+    than scaling it. At wheel zero a preset sounds exactly as saved, so DEPTH 0
+    still means no movement at rest, and pushing the wheel opens movement on
+    any patch, including a still one. Scaling the depth instead would leave the
+    wheel dead on every still preset, which is the patch most worth animating.
+*/
+inline float depthWithModWheel(float depth, float wheel) {
+  const float amount = juce::jlimit(0.0f, 1.0f, wheel);
+  return depth + (1.0f - depth) * amount;
+}
 
 // How far RANDOM can push the depth and rate at its maximum setting.
 inline constexpr float randomDepthSwing = 0.4f;

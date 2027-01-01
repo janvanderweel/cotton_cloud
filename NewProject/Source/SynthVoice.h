@@ -406,6 +406,11 @@ public:
       of depending on where the wander happens to travel. */
   void setRandomSeed(juce::int64 newSeed);
 
+  /** How far the pitch wheel bends, in semitones either way. A change takes
+      effect at once, so a held note follows the new range rather than waiting
+      for the wheel to move again. */
+  void setBendRange(float semitones);
+
   bool canPlaySound(juce::SynthesiserSound *sound) override;
   void startNote(int midiNoteNumber, float velocity,
                  juce::SynthesiserSound *sound,
@@ -563,6 +568,8 @@ private:
   std::vector<float> mixCurve;     // the A/B blend, per sample of the chunk
   double sampleRate = 44100.0;
   double bendRatio = 1.0;
+  float bendRange = 2.0f;
+  int lastWheelPosition = 8192;
   float keyOffsetOctaves = 0.0f; // the note relative to middle C
 
   int maxBlockSize = 0;
@@ -623,6 +630,9 @@ public:
   bool isMono() const { return mono; }
 
   void setGlideTime(float seconds) { glide.timeSeconds = seconds; }
+
+  /** Passes the pitch bend range on to every voice. */
+  void setBendRange(float semitones);
 
   void noteOn(int midiChannel, int midiNoteNumber, float velocity) override;
   void noteOff(int midiChannel, int midiNoteNumber, float velocity,

@@ -225,6 +225,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       juce::NormalisableRange<float>(minMasterDecibels, maxMasterDecibels),
       0.0f));
 
+  // How far the pitch wheel bends. Fixed at two semitones until now, which
+  // is what most players expect and so remains the default.
+  params.push_back(std::make_unique<juce::AudioParameterInt>(
+      "BEND_RANGE", "Bend Range", 1, maxBendRangeSemitones,
+      defaultBendRangeSemitones));
+
   return {params.begin(), params.end()};
 }
 

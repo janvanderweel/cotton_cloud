@@ -38,6 +38,11 @@ public:
   /** The controller number mapped to the parameter, or -1. */
   int getControllerFor(const juce::String &parameterId) const;
 
+  /** True when this controller drives a parameter. The mod wheel has a job of
+      its own (opening the mix depth), and it steps aside when you have mapped
+      it to something yourself. */
+  bool isControllerMapped(int controller) const;
+
   void clear(const juce::String &parameterId);
   void clearAll();
 

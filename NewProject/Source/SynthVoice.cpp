@@ -15,11 +15,9 @@
 
 namespace {
 
-constexpr float pitchBendRangeSemitones = 2.0f;
-
 /** Maps the 14-bit wheel position (8192 = centre) to semitones. */
-float pitchBendFromWheel(int wheelPosition) {
-  return ((float)wheelPosition - 8192.0f) / 8192.0f * pitchBendRangeSemitones;
+float pitchBendFromWheel(int wheelPosition, float rangeSemitones) {
+  return ((float)wheelPosition - 8192.0f) / 8192.0f * rangeSemitones;
 }
 
 constexpr float preFilterOvertoneShare = 0.85f;
@@ -415,6 +413,18 @@ SynthVoice::SynthVoice() {
   seedFromRandom();
 }
 
+void SynthVoice::setBendRange(float semitones) {
+  if (std::abs(semitones - bendRange) < 1.0e-4f)
+    return;
+
+  bendRange = semitones;
+  bendRatio = std::exp2(
+      (double)pitchBendFromWheel(lastWheelPosition, bendRange) / 12.0);
+
+  if (isVoiceActive())
+    applyFrequencies();
+}
+
 void SynthVoice::setRandomSeed(juce::int64 newSeed) {
   random.setSeed(newSeed);
   seedFromRandom();
@@ -447,8 +457,9 @@ void SynthVoice::startNote(int midiNoteNumber, float velocity,
   noteVelocity = juce::jlimit(0.0f, 1.0f, velocity);
   baseFrequency = juce::MidiMessage::getMidiNoteInHertz(midiNoteNumber);
   keyOffsetOctaves = (float)std::log2(baseFrequency / 261.6256);
-  bendRatio = std::exp2((double)pitchBendFromWheel(currentPitchWheelPosition) /
-                        12.0);
+  lastWheelPosition = currentPitchWheelPosition;
+  bendRatio = std::exp2(
+      (double)pitchBendFromWheel(currentPitchWheelPosition, bendRange) / 12.0);
 
   for (auto &layer : layers) {
     // a touch of per-note drift keeps the two layers from sounding sterile
@@ -559,8 +570,10 @@ void SynthVoice::controllerMoved(int controllerNumber, int newControllerValue) {
 }
 
 void SynthVoice::pitchWheelMoved(int newPitchWheelValue) {
+  lastWheelPosition = newPitchWheelValue;
   bendRatio =
-      std::exp2((double)pitchBendFromWheel(newPitchWheelValue) / 12.0);
+      std::exp2((double)pitchBendFromWheel(newPitchWheelValue, bendRange) /
+                12.0);
   applyFrequencies();
 }
 
@@ -1372,6 +1385,12 @@ void DustySynthesiser::noteOff(int midiChannel, int midiNoteNumber,
                                velocity, allowTailOff);
   else if (wasNewest)
     voice->glideToNote(heldNotes[(size_t)(numHeld - 1)]);
+}
+
+void DustySynthesiser::setBendRange(float semitones) {
+  for (int i = 0; i < getNumVoices(); ++i)
+    if (auto *voice = dynamic_cast<SynthVoice *>(getVoice(i)))
+      voice->setBendRange(semitones);
 }
 
 void DustySynthesiser::allNotesOff(int midiChannel, bool allowTailOff) {

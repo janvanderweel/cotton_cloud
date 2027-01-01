@@ -52,13 +52,13 @@ const char *const modParamIds[] = {
     "VEL_FILTER", "GLIDE",   "DRIVE",      "TIDE_PITCH", "MIX_SHAPE",
     "MIX_SPREAD", "RATE_FEEL", "RATE_CYCLES", "RATE_BARS", "RATE_HZ",
     "TAPE_LOOP", "TAPE_AGE", "TAPE_WOBBLE", "TAPE_MIX", "FERMENT",
-    "FERMENT_TIME", "WANDER", "WANDER_TIME", "MASTER"};
+    "FERMENT_TIME", "WANDER", "WANDER_TIME", "MASTER", "BEND_RANGE"};
 
 const juce::String modNames[] = {
     "DEPTH", "DIV",   "RND",   "TIDE",   "VEL AMP", "VEL FILT", "GLIDE",
     "DRIVE", "PITCH", "SHAPE", "SPREAD", "FEEL",    "CYCLES",   "BARS",
     "HZ",    "LOOP",  "AGE",   "WOBBLE", "MIX",     "FERMENT", "TIME",
-    "AMOUNT", "TIME",  "MASTER"};
+    "AMOUNT", "TIME",  "MASTER", "BEND"};
 
 const double modDefaults[] = {
     0.0, (double)dusty::defaultRateDivision, 0.0, 0.0, 1.0, 0.25, 0.0, 0.0,
@@ -66,7 +66,8 @@ const double modDefaults[] = {
     (double)dusty::defaultRateBars, (double)dusty::defaultRateHz,
     (double)dusty::defaultTapeLoop, 0.4, 0.25, 0.0, 0.0,
     (double)dusty::defaultFermentSeconds, 0.0,
-    (double)dusty::defaultWanderSeconds, 0.0};
+    (double)dusty::defaultWanderSeconds, 0.0,
+    (double)dusty::defaultBendRangeSemitones};
 
 static_assert(std::size(modParamIds) == ModKnob::count, "one ID per mod knob");
 static_assert(std::size(modNames) == ModKnob::count, "one name per mod knob");
@@ -117,6 +118,8 @@ juce::String formatMod(int i, double value) {
     return formatGlide(value);
   if (i == ModKnob::master)
     return (value > 0.05 ? "+" : "") + juce::String(value, 1) + " dB";
+  if (i == ModKnob::bendRange)
+    return juce::String(juce::roundToInt(value)) + " ST";
   if (i == ModKnob::fermentTime || i == ModKnob::wanderTime)
     return juce::String(value, value < 10.0 ? 1 : 0) + " s";
   if (i == ModKnob::tidePitch)
@@ -497,7 +500,7 @@ DustyEditorView::DustyEditorView(
 
     const bool stepped = (i == ModKnob::rateDivision ||
                           (i >= ModKnob::rateFeel && i <= ModKnob::rateBars) ||
-                          i == ModKnob::tapeLoop);
+                          i == ModKnob::tapeLoop || i == ModKnob::bendRange);
     const bool bipolar = (i == ModKnob::tidePitch || i == ModKnob::shape);
 
     // tide pitch is in tenths of a semitone, so its detent is narrow too
@@ -920,6 +923,10 @@ void DustyEditorView::resized() {
     modeNameRects[1] = {x, panelTop + 270, w, 12};
     modeRects[1] = {x, panelTop + 286, w, 22};
     modeSelectors[1]->setBounds(modeRects[1]);
+
+    // how far the pitch wheel bends: a performance setting, so it belongs
+    // with the other ones rather than near the oscillators it acts on
+    placeModCell(ModKnob::bendRange, x, panelTop + 360, w, 44, 56);
   }
 
   // A/B fader with DEPTH beside it: the depth is how far the LFO swings the
@@ -1913,6 +1920,9 @@ juce::String DustyEditorView::controlLabel(int index) const {
 
   if (index == modDepthIndex + ModKnob::master)
     return "OUTPUT  " + dot() + "  MASTER  " + dot() + "  AFTER THE TAPE";
+
+  if (index == modDepthIndex + ModKnob::bendRange)
+    return "PERFORMANCE  " + dot() + "  BEND RANGE";
 
   if (index == modDepthIndex + ModKnob::tidePitch)
     return "MOTION  " + dot() + "  TIDE PITCH  " + dot() + "  B";

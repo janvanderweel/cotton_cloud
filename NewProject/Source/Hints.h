@@ -160,6 +160,8 @@ inline juce::String hintFor(juce::String id) {
       {"DRIVE", "Warms up and thickens the sound with gentle distortion."},
       {"MASTER", "The overall loudness, after everything else. Use it to make "
                  "one sound sit at the same level as another."},
+      {"BEND_RANGE", "How far the pitch wheel on your keyboard bends the "
+                     "note, up or down."},
 
       // presets
       {"PRESET_PREV", "Go to the previous preset."},
@@ -197,7 +199,7 @@ inline int flowStagesFor(juce::String id) {
 
   if (id == "WAVE_A" || id == "WAVE" || id == "TUNE" || id == "FINE" ||
       id == "SYNC" || id == "GLIDE" || id == "VOICE_MODE" ||
-      id == "TIDE_PITCH")
+      id == "TIDE_PITCH" || id == "BEND_RANGE")
     return flowOsc;
 
   if (id.startsWith("OVERTONE") || id == "NOISE")

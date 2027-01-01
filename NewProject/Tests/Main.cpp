@@ -60,6 +60,39 @@ public:
   MixModulatorTests() : juce::UnitTest("MixModulator", "Dusty") {}
 
   void runTest() override {
+    beginTest("the mod wheel opens the depth without changing a saved patch");
+    {
+      // at rest a preset sounds exactly as saved, whatever its depth
+      expectWithinAbsoluteError(dusty::depthWithModWheel(0.0f, 0.0f), 0.0f,
+                                1.0e-6f);
+      expectWithinAbsoluteError(dusty::depthWithModWheel(0.4f, 0.0f), 0.4f,
+                                1.0e-6f);
+
+      // the wheel hard up reaches full depth from anywhere, so a still patch
+      // animates rather than staying dead
+      expectWithinAbsoluteError(dusty::depthWithModWheel(0.0f, 1.0f), 1.0f,
+                                1.0e-6f);
+      expectWithinAbsoluteError(dusty::depthWithModWheel(0.7f, 1.0f), 1.0f,
+                                1.0e-6f);
+
+      // it only ever opens: never below where the patch set it, never past
+      // full
+      for (float depth : {0.0f, 0.25f, 0.5f, 0.9f, 1.0f})
+        for (float wheel : {0.0f, 0.1f, 0.5f, 0.9f, 1.0f}) {
+          const auto opened = dusty::depthWithModWheel(depth, wheel);
+          expect(opened >= depth - 1.0e-6f,
+                 "the wheel closed the depth at " + juce::String(depth));
+          expect(opened <= 1.0f + 1.0e-6f,
+                 "the wheel pushed past full at " + juce::String(depth));
+        }
+
+      // out-of-range wheel values are clamped rather than trusted
+      expectWithinAbsoluteError(dusty::depthWithModWheel(0.3f, -1.0f), 0.3f,
+                                1.0e-6f);
+      expectWithinAbsoluteError(dusty::depthWithModWheel(0.3f, 2.0f), 1.0f,
+                                1.0e-6f);
+    }
+
     beginTest("zero depth holds the centre");
     {
       dusty::MixModulator modulator;
@@ -891,7 +924,88 @@ public:
     constexpr juce::int64 wanderSeedA = 0x5eed1;
     constexpr juce::int64 wanderSeedB = 0x5eed2;
 
-    beginTest("wander at zero leaves the sound still");
+    beginTest("the bend range sets how far the wheel bends");
+    {
+      // a held note, bent fully up, at two ranges: the pitch should differ by
+      // exactly the ratio of the two ranges
+      auto pitchWithRange = [&](int semitones) {
+        Rig rig(9001);
+        LayerSettings sine;
+        sine.waveform = DustyOscillator::sine;
+        sine.attack = 0.001f;
+        sine.cutoff = 20000.0f;
+        sine.resonance = 0.0f;
+        rig.voice->updateLayer(0, sine);
+        rig.voice->updateLayer(1, sine);
+        rig.voice->setBendRange((float)semitones);
+
+        // note 57 is A3, 220 Hz; the wheel hard up is +range semitones
+        rig.synth.noteOn(1, 57, 1.0f);
+        rig.synth.handlePitchWheel(1, 16383);
+
+        juce::AudioBuffer<float> out(2, (int)sampleRate);
+        out.clear();
+        juce::MidiBuffer midi;
+        rig.synth.renderNextBlock(out, midi, 0, (int)sampleRate);
+
+        // count cycles over the second half, once the attack has passed
+        const int from = (int)(0.5 * sampleRate);
+        return (double)risingCrossings(out, from) / 0.5;
+      };
+
+      const auto atTwo = pitchWithRange(2);
+      const auto atTwelve = pitchWithRange(12);
+
+      logMessage("bent to " + juce::String(atTwo) + " Hz at 2 ST and " +
+                 juce::String(atTwelve) + " Hz at 12 ST");
+
+      // 220 Hz up two semitones is 246.9, up twelve is 440
+      expectWithinAbsoluteError((float)atTwo, 246.9f, 4.0f);
+      expectWithinAbsoluteError((float)atTwelve, 440.0f, 6.0f);
+    }
+
+    beginTest("changing the bend range moves a note that is already bent");
+    {
+      Rig rig(9002);
+      LayerSettings sine;
+      sine.waveform = DustyOscillator::sine;
+      sine.attack = 0.001f;
+      sine.cutoff = 20000.0f;
+      sine.resonance = 0.0f;
+      rig.voice->updateLayer(0, sine);
+      rig.voice->updateLayer(1, sine);
+      rig.voice->setBendRange(2.0f);
+
+      rig.synth.noteOn(1, 57, 1.0f);
+      rig.synth.handlePitchWheel(1, 16383);
+
+      juce::AudioBuffer<float> before(2, (int)(0.5 * sampleRate));
+      before.clear();
+      juce::MidiBuffer midi;
+      rig.synth.renderNextBlock(before, midi, 0, before.getNumSamples());
+
+      // widen the range while the note is held and bent
+      rig.voice->setBendRange(12.0f);
+
+      juce::AudioBuffer<float> after(2, (int)(0.5 * sampleRate));
+      after.clear();
+      rig.synth.renderNextBlock(after, midi, 0, after.getNumSamples());
+
+      const auto firstHalf =
+          (double)risingCrossings(before, (int)(0.2 * sampleRate)) / 0.3;
+      const auto secondHalf =
+          (double)risingCrossings(after, (int)(0.2 * sampleRate)) / 0.3;
+
+      logMessage("held note went from " + juce::String(firstHalf) + " Hz to " +
+                 juce::String(secondHalf) + " Hz");
+
+      // it does not wait for the wheel to move again
+      expect(secondHalf > firstHalf * 1.5,
+             "the held note followed the new range: " +
+                 juce::String(firstHalf) + " then " +
+                 juce::String(secondHalf));
+    }
+
     {
       const auto series = brightnessSeries(
           wandered(0.0f, true, true, true, wanderLength, 400.0f,

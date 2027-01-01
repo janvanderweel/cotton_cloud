@@ -49,6 +49,7 @@ struct ModKnob {
     wander,
     wanderTime,
     master,
+    bendRange,
     count
   };
 };

@@ -61,6 +61,7 @@ DustySynthAudioProcessor::DustySynthAudioProcessor()
   glideParameter = find("GLIDE");
   driveParameter = find("DRIVE");
   masterParameter = find("MASTER");
+  bendRangeParameter = find("BEND_RANGE");
   tidePitchParameter = find("TIDE_PITCH");
   fermentParameter = find("FERMENT");
   fermentTimeParameter = find("FERMENT_TIME");
@@ -195,6 +196,8 @@ void DustySynthAudioProcessor::prepareToPlay(double sampleRate,
   lastPresetLoad = presetManager.getLoadCount();
   driveSmoothed.reset(sampleRate, 0.02);
   driveSmoothed.setCurrentAndTargetValue(driveParameter->load());
+  modWheelSmoothed.reset(sampleRate, 0.05);
+  modWheelSmoothed.setCurrentAndTargetValue(0.0f);
   masterSmoothed.reset(sampleRate, 0.02);
   masterSmoothed.setCurrentAndTargetValue(
       juce::Decibels::decibelsToGain(masterParameter->load()));
@@ -241,7 +244,8 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   midiLearn.process(midiMessages);
 
   const auto mix = mixParameter->load();
-  const auto mixDepth = mixDepthParameter->load();
+  const auto mixDepth = modWheelDepth(midiMessages, mixDepthParameter->load(),
+                                     buffer.getNumSamples());
   dusty::RateSetting mixRate;
   mixRate.mode = juce::roundToInt(rateModeParameter->load());
   mixRate.division = juce::roundToInt(rateDivisionParameter->load());
@@ -331,6 +335,7 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
 
   synth.setMono(voiceModeParameter->load() > 0.5f);
   synth.setGlideTime(glideParameter->load());
+  synth.setBendRange(bendRangeParameter->load());
 
   liveMix.store(mixModulator.getLiveMix(), std::memory_order_relaxed);
 
@@ -357,6 +362,38 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   tape.process(buffer, tapeSettings);
 
   applyMaster(buffer);
+}
+
+/** How much the mix LFO should swing this block, given the patch's DEPTH and
+    where the mod wheel is.
+
+    The wheel interpolates from the patch's own depth up towards full rather
+    than scaling it. At wheel zero a preset sounds exactly as saved, so DEPTH
+    0 still means no movement at rest, and pushing the wheel opens movement on
+    any patch, including a still one. Scaling the depth instead would leave the
+    wheel dead on every still preset, which is the patch most worth animating.
+
+    The wheel steps aside if it has been mapped to a parameter with MIDI learn,
+    so one physical control never does two things at once. */
+float DustySynthAudioProcessor::modWheelDepth(const juce::MidiBuffer &midi,
+                                              float depth, int numSamples) {
+  constexpr int modWheelController = 1;
+
+  if (midiLearn.isControllerMapped(modWheelController)) {
+    modWheelSmoothed.setTargetValue(0.0f);
+  } else {
+    for (const auto metadata : midi) {
+      const auto message = metadata.getMessage();
+
+      if (message.isController() &&
+          message.getControllerNumber() == modWheelController)
+        modWheelSmoothed.setTargetValue((float)message.getControllerValue() /
+                                        127.0f);
+    }
+  }
+
+  const float wheel = modWheelSmoothed.skip(numSamples);
+  return dusty::depthWithModWheel(depth, wheel);
 }
 
 void DustySynthAudioProcessor::applyMaster(juce::AudioBuffer<float> &buffer) {

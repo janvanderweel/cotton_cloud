@@ -64,6 +64,13 @@ int MidiLearn::getControllerFor(const juce::String &parameterId) const {
   return -1;
 }
 
+bool MidiLearn::isControllerMapped(int controller) const {
+  if (controller < 0 || controller >= numControllers)
+    return false;
+
+  return controllerToParameter[(size_t)controller].load() >= 0;
+}
+
 void MidiLearn::clear(const juce::String &parameterId) {
   const int index = indexOf(parameterId);
 

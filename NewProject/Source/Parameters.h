@@ -39,6 +39,11 @@ inline constexpr float maxGlideSeconds = 2.0f;
 inline constexpr float minMasterDecibels = -12.0f;
 inline constexpr float maxMasterDecibels = 12.0f;
 
+/** How far the pitch wheel can be set to bend, in semitones either way. Two
+    is what most players expect, so it stays the default. */
+inline constexpr int maxBendRangeSemitones = 24;
+inline constexpr int defaultBendRangeSemitones = 2;
+
 /** Oscillator shape names, in parameter order (see
     DustyOscillator::Waveform). New shapes go at the end so saved projects
     and presets keep their sound. */
