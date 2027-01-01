@@ -308,7 +308,7 @@ public:
 
   void resized() override;
 
-  static constexpr int designWidth = 1506;
+  static constexpr int designWidth = 1442;
   static constexpr int designHeight = 648;
 
 private:

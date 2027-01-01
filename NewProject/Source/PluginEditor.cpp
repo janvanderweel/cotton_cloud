@@ -740,14 +740,8 @@ void DustyEditorView::resized() {
                 envColumn, mixColumn, motionColumn, wanderColumn,
                 effectsColumn,
                 numColumns };
-  constexpr int columnWidths[] = {88, 128, 200, 208, 152, 164, 208, 150, 164};
+  constexpr int columnWidths[] = {88, 128, 200, 208, 152, 100, 208, 150, 164};
   static_assert(std::size(columnWidths) == numColumns, "one width per column");
-
-  // How much of the mix column the A/B fader and its DEPTH bar take. The rest
-  // of it holds FERMENT. A MIX MODE switch (roadmap 2.1) belongs over the
-  // fader block rather than the whole column, because it governs the blend
-  // and not the ferment, so it has this much width and no more.
-  constexpr int mixBlockWidth = 100;
 
   int columnX[numColumns + 1];
   columnX[0] = margin;
@@ -910,13 +904,14 @@ void DustyEditorView::resized() {
 
   // A/B fader with DEPTH beside it: the depth is how far the LFO swings the
   // fader, so it gets a slider of the same length right next to it, and the
-  // swing shows as a band on the fader. FERMENT shares the column because it
-  // acts on the voice the fader has just blended, which is the next thing
-  // along the signal path.
+  // swing shows as a band on the fader. Two full-height tracks are what give
+  // this column the weight of a hub; it does not need width for that.
   {
     const int x = columnX[mixColumn];
+    const auto mixArea = content(mixColumn);
 
-    groupCaptionRects[1] = {x, panelTop + 4, mixBlockWidth, 12};
+    groupCaptionRects[1] = {mixArea.getX(), panelTop + 4,
+                            mixArea.getWidth(), 12};
 
     mixARect = {x, panelTop + 24, 52, 14};
     mixSliderRect = {x + 11, panelTop + 42, 30, totalHeight - 42 - 48};
@@ -933,18 +928,6 @@ void DustyEditorView::resized() {
                        mixSliderRect.getHeight() - 8};
     modValueRects[ModKnob::depth] = {depthX, mixValueRect.getY(), 48, 14};
     modKnobs[ModKnob::depth].setBounds(modKnobRects[ModKnob::depth]);
-
-    // ferment: how far a note falls apart as it sounds, and over how long.
-    // Sized like the tape knobs rather than the small modulation ones, since
-    // this and the tape are the two effects the instrument is known for.
-    const int fermentX = x + mixBlockWidth;
-    const int fermentWidth = columnWidths[mixColumn] - mixBlockWidth;
-
-    groupCaptionRects[8] = {fermentX, panelTop + 4, fermentWidth, 12};
-
-    placeModCell(ModKnob::ferment, fermentX, panelTop + 30, fermentWidth, 56);
-    placeModCell(ModKnob::fermentTime, fermentX, panelTop + 130, fermentWidth,
-                 56);
   }
 
   // motion: the LFO that moves the mix, and tide; below it the velocity
@@ -1007,29 +990,34 @@ void DustyEditorView::resized() {
     }
   }
 
-  // output and tape memory: the last stages, so the last column. DRIVE on
-  // top, then the loop length and age, the wobble and the amount, and the
-  // freeze switch.
+  // the post-mix stages, in signal order down the column: the note ferments,
+  // the sum is driven, the tape remembers it. Three captions rather than one,
+  // because a per-note ageing effect and a global soft-clip are not the same
+  // kind of thing and one "EFFECTS" heading said they were.
   {
     const auto tapeColumn = content(effectsColumn);
     const int x = tapeColumn.getX();
     const int cell = tapeColumn.getWidth() / 2;
 
-    groupCaptionRects[4] = {x, panelTop + 4, tapeColumn.getWidth(), 12};
-    groupCaptionRects[5] = {x, panelTop + 138, tapeColumn.getWidth(), 12};
+    groupCaptionRects[8] = {x, panelTop + 4, tapeColumn.getWidth(), 12};
+    groupCaptionRects[4] = {x, panelTop + 116, tapeColumn.getWidth(), 12};
+    groupCaptionRects[5] = {x, panelTop + 216, tapeColumn.getWidth(), 12};
 
-    // MASTER (roadmap 1.1) joins DRIVE here and the two become half-width
-    // cells; on its own it sits centred on the column
-    placeModCell(ModKnob::drive, x, panelTop + 30, tapeColumn.getWidth(), 44,
-                 56);
+    // ferment is sized like the tape knobs, not like the small modulation
+    // ones, since ferment and tape are the two effects this instrument is
+    // known for
+    placeModCell(ModKnob::ferment, x, panelTop + 24, cell, 56);
+    placeModCell(ModKnob::fermentTime, x + cell, panelTop + 24, cell, 56);
 
-    placeModCell(ModKnob::tapeLoop, x, panelTop + 162, cell, 56);
-    placeModCell(ModKnob::tapeAge, x + cell, panelTop + 162, cell, 56);
-    placeModCell(ModKnob::tapeWobble, x, panelTop + 262, cell, 56);
-    placeModCell(ModKnob::tapeMix, x + cell, panelTop + 262, cell, 56);
+    placeModCell(ModKnob::drive, x, panelTop + 136, tapeColumn.getWidth(), 44);
 
-    freezeNameRect = {x, panelTop + 370, tapeColumn.getWidth(), 12};
-    freezeRect = {x, panelTop + 386, tapeColumn.getWidth(), 22};
+    placeModCell(ModKnob::tapeLoop, x, panelTop + 236, cell, 56);
+    placeModCell(ModKnob::tapeAge, x + cell, panelTop + 236, cell, 56);
+    placeModCell(ModKnob::tapeWobble, x, panelTop + 328, cell, 56);
+    placeModCell(ModKnob::tapeMix, x + cell, panelTop + 328, cell, 56);
+
+    freezeNameRect = {x, panelTop + 418, tapeColumn.getWidth(), 12};
+    freezeRect = {x, panelTop + 434, tapeColumn.getWidth(), 22};
     freezeSelector->setBounds(freezeRect);
   }
 

@@ -110,38 +110,59 @@ the same columns.
       divider and the two-row panel with it. A future reorder is just as cheap;
       do not hand-place anything that could derive from a column index.
 
-- [x] **0.6 Move FERMENT out of EFFECTS.** It is per-voice and pre-drive, so
-      grouping it with DRIVE and the tape taught the wrong mental model. It now
-      shares the mix column, acting on the voice the fader has just blended,
-      with a caption of its own and knobs sized like the tape's rather than like
-      the small modulation ones. What is left in the effects column is the
-      output, so that caption reads OUTPUT and DRIVE sits centred until MASTER
-      joins it in 1.1 and the two become half-width cells.
+- [x] **0.6 Move FERMENT out of EFFECTS.** Done, then revised after looking at it.
+
+      *First attempt:* FERMENT moved into the mix column, on the grounds that it
+      acts on the voice the fader has just blended. On the panel it read as
+      orphaned, and the tell was the void it left under itself.
+
+      *Revised, and this is what shipped:* FERMENT is back at the output end,
+      and what changed instead is the captions. That column now carries three,
+      stacked in signal order down its length: FERMENT, then OUTPUT (drive),
+      then TAPE MEMORY, with FREEZE at the foot. The column's vertical axis is
+      the post-mix signal path, and it is full rather than half-empty.
+
+      *What the original complaint got wrong:* the problem was never the
+      position. FERMENT, DRIVE and TAPE are all post-mix stages, and FERMENT
+      being per-voice rather than global matters for behaviour but not enough to
+      earn its own column position. What misled was the single "EFFECTS"
+      heading lumping a per-note ageing effect together with a global
+      soft-clip. Splitting the heading fixed it without moving anything.
+
+      *Also considered and rejected:* the filter section. FERMENT's loudest
+      action is darkening, so it feels like a filter, but the filter columns are
+      per-layer and occupy two rows. A single post-mix stage has no row to live
+      in there, so the panel cannot say that without lying about where it sits.
+
       *Files:* `Source/PluginEditor.cpp`, `Source/PluginEditor.h`
       (`groupCaptionRects` is now 9 long).
 
-- [x] **0.7 Give MIX the weight of a hub.** It was the thinnest column (100 px)
-      while carrying the central idea of the instrument. It is now 164, holding
-      the fader, the depth bar and ferment, and the design width went 1442 to
-      1506. The window scales, so only the default size changed; a project that
-      saved an older `editorWidth` still opens inside the limits.
-      *Files:* `Source/PluginEditor.cpp`, `Source/PluginEditor.h`.
-      *Constraint this leaves for 2.1:* the MIX MODE switch belongs over the
-      fader block rather than the whole column, because it governs the blend and
-      not the ferment. `mixBlockWidth` names the 100 px it gets. Three short
-      labels fit at about 33 px each; longer ones will want the fader and the
-      depth bar widened, which costs another 40-50 px of window and touches
-      visuals the user tuned.
+- [x] **0.7 Give MIX the weight of a hub: closed as a misdiagnosis.** MIX was
+      widened from 100 to 164 and then put back, because the widening bought
+      nothing once FERMENT left the column again: the MIX MODE switch of 2.1
+      belongs over the fader block rather than the whole column, so it gets
+      100 px either way. Looking at the rendered panel, MIX is the only column
+      with two full-height tracks, so it already reads as a hub on height
+      rather than on width. The design width stays 1442.
+      *Standing note for 2.1:* three short labels fit across 100 px at about
+      33 px each. Longer ones will want the fader and the depth bar themselves
+      widened, which costs 40-50 px of window and touches visuals the user
+      tuned, so price it then rather than reserving space now.
 
 ## Phase 1 — Controls a player reaches for and does not find
 
 - [ ] **1.1 MASTER output level.** DRIVE is currently the only gain stage and it
       changes tone, while tape MIX adds level on top, so presets cannot be
-      loudness-matched and the instrument cannot be trimmed. Add one knob after
-      the tape, saved with the preset.
+      loudness-matched and the instrument cannot be trimmed. Add one control
+      after the tape, saved with the preset.
+      *Placement, decided with 0.6:* **in the header**, beside PRESETS and SAVE,
+      not in a column. The output column is full once FERMENT is back in it:
+      measured, fitting FERMENT + TIME, DRIVE + MASTER, the four tape knobs and
+      FREEZE with three captions needs about 518 px of height against the 464
+      available. A master level is an output trim rather than part of the voice,
+      so the header is where it belongs anyway.
       *Files:* `Source/Parameters.cpp`, `Source/PluginProcessor.cpp`,
-      `Source/PluginEditor.cpp`, `Source/Hints.h`.
-      *Placement:* output end of the effects column, below TAPE MEMORY.
+      `Source/PluginEditor.cpp` (header layout), `Source/Hints.h`.
       *Then:* pass over the bank and match perceived loudness.
 
 - [ ] **1.2 Mod wheel and pitch bend range.** `SynthVoice::controllerMoved` is
