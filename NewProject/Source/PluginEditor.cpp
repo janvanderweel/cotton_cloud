@@ -17,7 +17,7 @@
 namespace {
 
 constexpr int kNumLayers = 2;
-constexpr int kKnobsPerLayer = 21;
+constexpr int kKnobsPerLayer = 22;
 
 // Knob kinds 0-3 are the amplitude envelope and 16-19 the filter envelope.
 // Both sets share the same sliders area; the switch above it picks the set.
@@ -27,8 +27,9 @@ constexpr int kKnobsPerLayer = 21;
 constexpr int kFilterEnvFirst = 16;
 constexpr int kNumEnvelopeStages = 4;
 
-// THICK, appended after the filter envelope
+// THICK and SUB, appended after the filter envelope
 constexpr int kThickKind = 20;
+constexpr int kSubKind = 21;
 
 constexpr bool isFilterEnvKind(int kind) {
   return kind >= kFilterEnvFirst && kind < kFilterEnvFirst + kNumEnvelopeStages;
@@ -47,31 +48,33 @@ const char *const paramIds[kNumLayers][kKnobsPerLayer] = {
     {"ATTACK", "DECAY", "SUSTAIN", "RELEASE", "CUTOFF", "RESONANCE",
      "OVERTONE", "OVERTONE_BRIGHT", "OVERTONE_BALANCE", "OVERTONE_COUNT",
      "NOISE", "TUNE", "FINE", "FILTER_ENV", "KEY_TRACK", "PAN",
-     "FILTER_ATK", "FILTER_DCY", "FILTER_SUS", "FILTER_REL", "THICK"},
+     "FILTER_ATK", "FILTER_DCY", "FILTER_SUS", "FILTER_REL", "THICK",
+     "SUB"},
     {"ATTACK_B", "DECAY_B", "SUSTAIN_B", "RELEASE_B", "CUTOFF_B",
      "RESONANCE_B", "OVERTONE_B", "OVERTONE_BRIGHT_B", "OVERTONE_BALANCE_B",
      "OVERTONE_COUNT_B", "NOISE_B", "TUNE_B", "FINE_B", "FILTER_ENV_B",
      "KEY_TRACK_B", "PAN_B", "FILTER_ATK_B", "FILTER_DCY_B", "FILTER_SUS_B",
-     "FILTER_REL_B", "THICK_B"}};
+     "FILTER_REL_B", "THICK_B", "SUB_B"}};
 
 const juce::String knobNames[kKnobsPerLayer] = {
     "ATTACK",  "DECAY",  "SUSTAIN", "RELEASE", "CUTOFF", "RESONANCE",
     "AMOUNT",  "BRIGHT", "BALANCE", "COUNT",   "NOISE",
     "TUNE",    "FINE",   "ENV",     "KEY",    "PAN",
-    "ATTACK",  "DECAY",  "SUSTAIN", "RELEASE", "THICK"};
+    "ATTACK",  "DECAY",  "SUSTAIN", "RELEASE", "THICK",   "SUB"};
 
 const char *const modParamIds[] = {
     "MIX_DEPTH", "RATE_DIV", "MIX_RANDOM", "TIDE",      "VEL_AMP",
     "VEL_FILTER", "GLIDE",   "DRIVE",      "TIDE_PITCH", "MIX_SHAPE",
     "MIX_SPREAD", "RATE_FEEL", "RATE_CYCLES", "RATE_BARS", "RATE_HZ",
     "TAPE_LOOP", "TAPE_AGE", "TAPE_WOBBLE", "TAPE_MIX", "FERMENT",
-    "FERMENT_TIME", "WANDER", "WANDER_TIME", "MASTER", "BEND_RANGE"};
+    "FERMENT_TIME", "WANDER", "WANDER_TIME", "MASTER", "BEND_RANGE",
+    "SWAY"};
 
 const juce::String modNames[] = {
     "DEPTH", "DIV",   "RND",   "TIDE",   "VEL AMP", "VEL FILT", "GLIDE",
     "DRIVE", "PITCH", "SHAPE", "SPREAD", "FEEL",    "CYCLES",   "BARS",
     "HZ",    "LOOP",  "AGE",   "WOBBLE", "MIX",     "FERMENT", "TIME",
-    "AMOUNT", "TIME",  "MASTER", "BEND"};
+    "AMOUNT", "TIME",  "MASTER", "BEND",   "SWAY"};
 
 const double modDefaults[] = {
     0.0, (double)dusty::defaultRateDivision, 0.0, 0.0, 1.0, 0.25, 0.0, 0.0,
@@ -80,7 +83,7 @@ const double modDefaults[] = {
     (double)dusty::defaultTapeLoop, 0.4, 0.25, 0.0, 0.0,
     (double)dusty::defaultFermentSeconds, 0.0,
     (double)dusty::defaultWanderSeconds, 0.0,
-    (double)dusty::defaultBendRangeSemitones};
+    (double)dusty::defaultBendRangeSemitones, 0.0};
 
 static_assert(std::size(modParamIds) == ModKnob::count, "one ID per mod knob");
 static_assert(std::size(modNames) == ModKnob::count, "one name per mod knob");
@@ -90,7 +93,7 @@ static_assert(std::size(modDefaults) == ModKnob::count,
 const double defaultValues[kKnobsPerLayer] = {0.1, 0.1, 1.0, 0.4, 2000.0,
                                               0.1, 0.0, 0.5, 0.5, 6.0,
                                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-                                              0.1, 0.1, 1.0, 0.4, 0.0};
+                                              0.1, 0.1, 1.0, 0.4, 0.0, 0.0};
 
 juce::String formatPercent(double value) {
   return juce::String(juce::roundToInt(value * 100.0)) + " %";
@@ -161,6 +164,7 @@ juce::String formatKnobValue(int kind, double value) {
   case 7:  // overtone brightness
   case 10: // noise
   case kThickKind:
+  case kSubKind:
     return formatPercent(value);
 
   case 4: // cutoff
@@ -919,6 +923,8 @@ void DustyEditorView::resized() {
     }
 
     placeLayerCell(layer, 10, texture.getX() + 2 * cell, top + 100, cell, 44);
+    placeLayerCell(layer, kSubKind, texture.getX() + 3 * cell, top + 100, cell,
+                   44);
   }
 
   // voice column: mode, glide and oscillator sync
@@ -1003,10 +1009,10 @@ void DustyEditorView::resized() {
     placeModCell(ModKnob::shape, x + 2 * cell, panelTop + 60, cell, 44);
     placeModCell(ModKnob::spread, x + 3 * cell, panelTop + 60, cell, 44);
 
-    const int secondRow[3] = {ModKnob::random, ModKnob::tide,
-                              ModKnob::tidePitch};
+    const int secondRow[4] = {ModKnob::random, ModKnob::tide,
+                              ModKnob::tidePitch, ModKnob::sway};
 
-    for (int slot = 0; slot < 3; ++slot)
+    for (int slot = 0; slot < 4; ++slot)
       placeModCell(secondRow[slot], x + slot * cell, panelTop + 156, cell, 44);
 
     const int half = motion.getWidth() / 2;
@@ -1945,6 +1951,9 @@ juce::String DustyEditorView::controlLabel(int index) const {
   if (index == modDepthIndex + ModKnob::bendRange)
     return "PERFORMANCE  " + dot() + "  BEND RANGE";
 
+  if (index == modDepthIndex + ModKnob::sway)
+    return "MOTION  " + dot() + "  SWAY  " + dot() + "  STEREO";
+
   if (index == modDepthIndex + ModKnob::tidePitch)
     return "MOTION  " + dot() + "  TIDE PITCH  " + dot() + "  B";
 
@@ -1986,7 +1995,7 @@ juce::String DustyEditorView::controlLabel(int index) const {
 
   if (kind == 15)
     group = "OUTPUT";
-  else if (kind == kThickKind)
+  else if (kind == kThickKind || kind == kSubKind)
     group = "TEXTURE";
   else if (kind < 4)
     group = "ENVELOPE";

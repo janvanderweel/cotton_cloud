@@ -90,6 +90,7 @@ private:
     std::atomic<float> *overtoneCount = nullptr;
     std::atomic<float> *noise = nullptr;
     std::atomic<float> *thick = nullptr;
+    std::atomic<float> *sub = nullptr;
     std::atomic<float> *tune = nullptr;
     std::atomic<float> *fine = nullptr;
     std::atomic<float> *filterEnvelope = nullptr;
@@ -127,6 +128,7 @@ private:
   std::atomic<float> *driveParameter = nullptr;
   std::atomic<float> *masterParameter = nullptr;
   std::atomic<float> *bendRangeParameter = nullptr;
+  std::atomic<float> *swayParameter = nullptr;
   std::atomic<float> *tidePitchParameter = nullptr;
   std::atomic<float> *fermentParameter = nullptr;
   std::atomic<float> *fermentTimeParameter = nullptr;

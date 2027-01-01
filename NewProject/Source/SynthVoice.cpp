@@ -504,6 +504,7 @@ void SynthVoice::startNote(int midiNoteNumber, float velocity,
                                     (double)(layer.thickCopies.size() + 1));
     }
 
+    layer.subOscillator.reset();
     layer.overtones.reset();
     layer.currentLevelCompensation = 1.0f;
     layer.noise.reset();
@@ -626,6 +627,7 @@ void SynthVoice::applyFrequency(Layer &layer) {
 
   layer.oscillator.setFrequency(frequency);
   layer.overtones.setFrequency(frequency);
+  layer.subOscillator.setFrequency(frequency * 0.5);
 
   // the copies sit either side of the centre pitch, the first pair furthest
   // out, so the centre pitch stays true however far they spread
@@ -661,6 +663,11 @@ void SynthVoice::prepareToPlay(double newSampleRate, int samplesPerBlock,
       copy.prepare(newSampleRate);
       copy.setWaveform(DustyOscillator::saw);
     }
+
+    // the sub is always a sine, whatever the layer's waveform: it is there
+    // for weight underneath, not for harmonics of its own
+    layer.subOscillator.prepare(newSampleRate);
+    layer.subOscillator.setWaveform(DustyOscillator::sine);
 
     layer.overtones.prepare(newSampleRate);
     layer.noise.prepare(newSampleRate);
@@ -822,6 +829,12 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
         oscillatorSample =
             (oscillatorSample + layer.thickGain * copies) * layer.thickNormalise;
       }
+
+      // The sub runs before the filter like everything else in the layer, so
+      // the cutoff and the envelope shape it the same way. It is a plain sine
+      // an octave down: weight underneath, no harmonics of its own.
+      if (layer.subGain > 0.0f)
+        oscillatorSample += layer.subGain * layer.subOscillator.getNextSample();
 
       layerData[sample] = oscillatorSample +
                           preFilterOvertoneShare * overtone +
@@ -1108,6 +1121,7 @@ void SynthVoice::updateLayer(int layerIndex, const LayerSettings &settings) {
   }
 
   applyThick(layer, settings.thick);
+  layer.subGain = juce::jlimit(0.0f, 1.0f, settings.sub);
 
   layer.overtones.setAmount(settings.overtone);
   layer.overtoneBright = settings.overtoneBright;

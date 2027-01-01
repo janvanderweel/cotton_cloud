@@ -221,6 +221,14 @@ inline float depthWithModWheel(float depth, float wheel) {
   return depth + (1.0f - depth) * amount;
 }
 
+/** Where SWAY puts a layer, given where its PAN knob put it and how far the
+    LFO has swung. The two layers are passed opposite motions, so they cross
+    the stereo field in opposite directions. A layer already panned hard stops
+    at the edge rather than wrapping or folding back. */
+inline float swayedPan(float pan, float motion) {
+  return juce::jlimit(-1.0f, 1.0f, pan + motion);
+}
+
 // How far RANDOM can push the depth and rate at its maximum setting.
 inline constexpr float randomDepthSwing = 0.4f;
 inline constexpr float randomRateSwing = 0.3f;

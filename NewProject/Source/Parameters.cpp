@@ -225,6 +225,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       juce::NormalisableRange<float>(minMasterDecibels, maxMasterDecibels),
       0.0f));
 
+  // SUB: a sine an octave below each layer. The overtone stack only reaches
+  // upward (harmonics 2-7), so without this there is nothing anywhere in the
+  // instrument below the fundamental.
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "SUB", "Sub", 0.0f, 1.0f, 0.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "SUB_B", "Sub B", 0.0f, 1.0f, 0.0f));
+
+  // SWAY: the LFO to the layers' stereo positions, in opposite directions,
+  // following the same pattern as TIDE and TIDE_PITCH: one destination, one
+  // depth, inverted between A and B.
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "SWAY", "Sway", 0.0f, 1.0f, 0.0f));
+
   // THICK: detuned copies of each layer's oscillator, for warmth without
   // spending the other layer on a detune. Appended here, so a patch that says
   // nothing about it sounds exactly as it did.

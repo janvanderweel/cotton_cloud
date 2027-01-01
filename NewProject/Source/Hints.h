@@ -159,11 +159,15 @@ inline juce::String hintFor(juce::String id) {
                      "brightness. Harder hits sound brighter."},
       {"THICK", "Adds slightly detuned copies of this layer, so one note "
                 "sounds like several playing together. Off at zero."},
+      {"SUB", "Adds a soft tone an octave below this layer, for weight "
+              "underneath."},
       {"DRIVE", "Warms up and thickens the sound with gentle distortion."},
       {"MASTER", "The overall loudness, after everything else. Use it to make "
                  "one sound sit at the same level as another."},
       {"BEND_RANGE", "How far the pitch wheel on your keyboard bends the "
                      "note, up or down."},
+      {"SWAY", "Lets the slow movement walk the two layers across the stereo "
+               "picture, each one the opposite way."},
 
       // presets
       {"PRESET_PREV", "Go to the previous preset."},
@@ -204,7 +208,7 @@ inline int flowStagesFor(juce::String id) {
       id == "TIDE_PITCH" || id == "BEND_RANGE")
     return flowOsc;
 
-  if (id == "THICK")
+  if (id == "THICK" || id == "SUB")
     return flowOsc;
 
   if (id.startsWith("OVERTONE") || id == "NOISE")
@@ -231,6 +235,9 @@ inline int flowStagesFor(juce::String id) {
   // the tide moves the filter and the overtones along with the mix
   if (id == "TIDE")
     return flowFilter | flowTexture;
+
+  if (id == "SWAY")
+    return flowPan;
 
   if (id == "DRIVE")
     return flowDrive;

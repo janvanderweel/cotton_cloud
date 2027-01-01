@@ -50,6 +50,7 @@ struct ModKnob {
     wanderTime,
     master,
     bendRange,
+    sway,
     count
   };
 };
@@ -137,7 +138,7 @@ private:
   void paintPresetBar(juce::Graphics &);
 
   static constexpr int numLayers = 2;
-  static constexpr int knobsPerLayer = 21;
+  static constexpr int knobsPerLayer = 22;
   static constexpr int numKnobs = numLayers * knobsPerLayer;
   static constexpr int mixIndex = numKnobs;
   static constexpr int modDepthIndex = numKnobs + 1;

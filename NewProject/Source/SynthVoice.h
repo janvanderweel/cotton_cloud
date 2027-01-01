@@ -380,6 +380,7 @@ struct LayerSettings {
   int overtoneCount = OvertoneGenerator::numPartials;
   float noise = 0.0f;
   float thick = 0.0f;      // 0 = one oscillator, 1 = fully detuned copies
+  float sub = 0.0f;        // a sine an octave below, 0 = none
   int tune = 0;            // semitones
   float fine = 0.0f;       // cents
   float filterEnvelope = 0.0f; // -1..1, scales the envelope sweep
@@ -491,6 +492,8 @@ private:
     float thickGain = 0.0f;      // how loud each copy is, 0 to 1
     float thickNormalise = 1.0f; // keeps the sum at the level of one oscillator
     float thickCents = 0.0f;     // how far the outer copies sit from centre
+    DustyOscillator subOscillator; // a sine an octave down
+    float subGain = 0.0f;
     OvertoneGenerator overtones;
     NoiseGenerator noise;
     juce::dsp::LadderFilter<float> filter;

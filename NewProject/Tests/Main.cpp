@@ -93,6 +93,25 @@ public:
                                 1.0e-6f);
     }
 
+    beginTest("SWAY sends the two layers opposite ways and stops at the edges");
+    {
+      // the processor passes one layer +motion and the other -motion
+      for (float motion : {0.0f, 0.25f, 0.6f, 1.0f}) {
+        const auto left = dusty::swayedPan(0.0f, motion);
+        const auto right = dusty::swayedPan(0.0f, -motion);
+        expectWithinAbsoluteError(left + right, 0.0f, 1.0e-6f);
+      }
+
+      // no motion leaves a layer where its PAN knob put it
+      for (float pan : {-1.0f, -0.4f, 0.0f, 0.4f, 1.0f})
+        expectWithinAbsoluteError(dusty::swayedPan(pan, 0.0f), pan, 1.0e-6f);
+
+      // a layer already panned hard stops at the edge rather than folding back
+      expectWithinAbsoluteError(dusty::swayedPan(0.9f, 0.5f), 1.0f, 1.0e-6f);
+      expectWithinAbsoluteError(dusty::swayedPan(-0.9f, -0.5f), -1.0f, 1.0e-6f);
+      expectWithinAbsoluteError(dusty::swayedPan(1.0f, 2.0f), 1.0f, 1.0e-6f);
+    }
+
     beginTest("zero depth holds the centre");
     {
       dusty::MixModulator modulator;
@@ -924,7 +943,56 @@ public:
     constexpr juce::int64 wanderSeedA = 0x5eed1;
     constexpr juce::int64 wanderSeedB = 0x5eed2;
 
-    beginTest("THICK at zero leaves a layer exactly as it was");
+    beginTest("SUB adds weight an octave down, and nothing at zero");
+    {
+      auto spectrumAt = [&](float sub, int bin) {
+        Rig rig(3001);
+        LayerSettings sine;
+        sine.waveform = DustyOscillator::sine;
+        sine.attack = 0.001f;
+        sine.sustain = 1.0f;
+        sine.cutoff = 20000.0f;
+        sine.resonance = 0.0f;
+        sine.sub = sub;
+        rig.voice->updateLayer(0, sine);
+        rig.voice->updateLayer(1, sine);
+        rig.queue(juce::MidiMessage::noteOn(1, 57, 0.8f)); // A3, 220 Hz
+        const auto out = rig.render((int)(1.0 * sampleRate), 512);
+
+        // a plain one-bin Goertzel at the wanted frequency
+        const double frequency = (double)bin;
+        const double w = juce::MathConstants<double>::twoPi * frequency /
+                         sampleRate;
+        const double coeff = 2.0 * std::cos(w);
+        double s1 = 0.0, s2 = 0.0;
+        const int from = (int)(0.2 * sampleRate);
+
+        for (int i = from; i < out.getNumSamples(); ++i) {
+          const double s = (double)out.getSample(0, i) + coeff * s1 - s2;
+          s2 = s1;
+          s1 = s;
+        }
+
+        return std::sqrt(s1 * s1 + s2 * s2 - coeff * s1 * s2) /
+               (double)(out.getNumSamples() - from);
+      };
+
+      const auto noSubAt110 = spectrumAt(0.0f, 110);
+      const auto subAt110 = spectrumAt(1.0f, 110);
+      const auto noSubAt220 = spectrumAt(0.0f, 220);
+
+      logMessage("110 Hz: " + juce::String(noSubAt110) + " without sub, " +
+                 juce::String(subAt110) + " with; 220 Hz reference " +
+                 juce::String(noSubAt220));
+
+      expect(noSubAt110 < 0.02 * noSubAt220,
+             "a plain sine has nothing an octave down: " +
+                 juce::String(noSubAt110));
+      expect(subAt110 > 0.2 * noSubAt220,
+             "the sub puts energy an octave down: " + juce::String(subAt110));
+    }
+
+
     {
       auto renderThick = [&](float thick) {
         Rig rig(777);

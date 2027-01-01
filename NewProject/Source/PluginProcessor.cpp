@@ -62,6 +62,7 @@ DustySynthAudioProcessor::DustySynthAudioProcessor()
   driveParameter = find("DRIVE");
   masterParameter = find("MASTER");
   bendRangeParameter = find("BEND_RANGE");
+  swayParameter = find("SWAY");
   tidePitchParameter = find("TIDE_PITCH");
   fermentParameter = find("FERMENT");
   fermentTimeParameter = find("FERMENT_TIME");
@@ -104,6 +105,7 @@ DustySynthAudioProcessor::findLayerParameters(const juce::String &suffix,
   p.overtoneCount = find("OVERTONE_COUNT");
   p.noise = find("NOISE");
   p.thick = find("THICK");
+  p.sub = find("SUB");
   p.tune = find("TUNE");
   p.fine = find("FINE");
   p.filterEnvelope = find("FILTER_ENV");
@@ -133,6 +135,7 @@ DustySynthAudioProcessor::readLayerSettings(const LayerParameters &p) {
   s.overtoneCount = juce::roundToInt(p.overtoneCount->load());
   s.noise = p.noise->load();
   s.thick = p.thick->load();
+  s.sub = p.sub->load();
   s.tune = juce::roundToInt(p.tune->load());
   s.fine = p.fine->load();
   s.filterEnvelope = p.filterEnvelope->load();
@@ -287,8 +290,10 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   constexpr float tideCutoffOctaves = 0.75f;
   constexpr float tideBrightnessRange = 0.2f;
 
-  // TIDE_PITCH is its own amount, so it works with the TIDE knob at zero
+  // TIDE_PITCH and SWAY are their own amounts, so they work with the TIDE
+  // knob at zero
   const float tidePitch = tidePitchParameter->load();
+  const float sway = swayParameter->load();
   const float mixSpread = mixSpreadParameter->load();
 
   for (int i = 0; i < synth.getNumVoices(); i++) {
@@ -314,6 +319,14 @@ void DustySynthAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer,
           0.0f, 1.0f, overtoneBright + tideMotion * tideBrightnessRange);
       voiceB.overtoneBright = juce::jlimit(
           0.0f, 1.0f, overtoneBrightB - tideMotion * tideBrightnessRange);
+
+      // SWAY walks the two layers across the stereo field in opposite
+      // directions, from wherever their PAN knobs put them. With SPREAD up
+      // each voice is at its own point in the cycle, so a chord smears across
+      // the image rather than swinging as one block.
+      const float swayMotion = 0.5f * (frame.startTide + frame.endTide) * sway;
+      voiceA.pan = dusty::swayedPan(settingsA.pan, swayMotion);
+      voiceB.pan = dusty::swayedPan(settingsB.pan, -swayMotion);
 
       const float pitchStart = juce::jlimit(-dusty::maxTidePitchSemitones,
                                             dusty::maxTidePitchSemitones,
