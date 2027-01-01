@@ -137,7 +137,7 @@ private:
   void paintPresetBar(juce::Graphics &);
 
   static constexpr int numLayers = 2;
-  static constexpr int knobsPerLayer = 20;
+  static constexpr int knobsPerLayer = 21;
   static constexpr int numKnobs = numLayers * knobsPerLayer;
   static constexpr int mixIndex = numKnobs;
   static constexpr int modDepthIndex = numKnobs + 1;
@@ -310,7 +310,7 @@ public:
 
   void resized() override;
 
-  static constexpr int designWidth = 1442;
+  static constexpr int designWidth = 1506;
   static constexpr int designHeight = 648;
 
 private:

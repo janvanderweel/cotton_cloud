@@ -89,6 +89,7 @@ private:
     std::atomic<float> *overtoneBalance = nullptr;
     std::atomic<float> *overtoneCount = nullptr;
     std::atomic<float> *noise = nullptr;
+    std::atomic<float> *thick = nullptr;
     std::atomic<float> *tune = nullptr;
     std::atomic<float> *fine = nullptr;
     std::atomic<float> *filterEnvelope = nullptr;

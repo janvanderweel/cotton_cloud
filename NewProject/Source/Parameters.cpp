@@ -225,6 +225,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       juce::NormalisableRange<float>(minMasterDecibels, maxMasterDecibels),
       0.0f));
 
+  // THICK: detuned copies of each layer's oscillator, for warmth without
+  // spending the other layer on a detune. Appended here, so a patch that says
+  // nothing about it sounds exactly as it did.
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "THICK", "Thick", 0.0f, 1.0f, 0.0f));
+  params.push_back(std::make_unique<juce::AudioParameterFloat>(
+      "THICK_B", "Thick B", 0.0f, 1.0f, 0.0f));
+
   // How far the pitch wheel bends. Fixed at two semitones until now, which
   // is what most players expect and so remains the default.
   params.push_back(std::make_unique<juce::AudioParameterInt>(

@@ -225,17 +225,54 @@ the same columns.
       said to argue for it only if 12 demonstrably runs out in normal playing,
       and it has not. Revisit if it does.
 
-- [ ] **1.4b Unison.** Give MONO a voices-per-note count with a detune, so
-      leads can be thick. Not started: it is the one genuinely structural piece
-      left in phase 1, because it changes voice allocation rather than adding a
-      control. The mono path keeps its own `heldNotes` list and finds the
-      sounding voice with `findKeyDownVoice`, both of which assume one voice per
-      note, so stacking N means a group has to be started, glided and released
-      together.
-      *Decisions it needs first:* how many voices a note may stack (2, 3 or 4),
-      how far they detune and whether they also spread across the stereo field,
-      and whether unison stays mono-only or also applies in POLY with the voice
-      count divided.
+- [x] **1.4b THICK: unison inside the oscillator, not the voice allocator.**
+      Each layer's oscillator now runs detuned copies either side of it, faded
+      in by a THICK knob per layer. Off at zero, where a layer is sample-for-
+      sample what it was before.
+
+      *Why not the classic version this item described.* There are two families.
+      Voice-stacking unison assigns N physical voices to one note, so polyphony
+      drops to total/N: Jupiter-8, Prophet-5, Prophet-6, Rev2, where the
+      selectable unison count is also the only reason note-priority settings
+      exist. Oscillator-level unison puts the copies inside one oscillator and
+      leaves polyphony alone: the JP-8000 Supersaw is seven saws, a centre one
+      plus six detuned, and Serum, Vital and Pigments all work this way.
+
+      The second suits this instrument far better. It touches no voice
+      allocation, so `heldNotes`, `findKeyDownVoice` and glide grouping are
+      untouched, which was this item's whole structural difficulty. It stays
+      polyphonic, and Cotton Cloud is a pad instrument before it is a lead one,
+      so mono-only unison would have served the minority of its presets. And it
+      fits: a layer already owns one oscillator plus a phase-locked overtone
+      stack, so copies are a local change.
+
+      *How it behaves.* One copy each side, so three oscillators per layer, and
+      the centre pitch stays true. THICK rises as the square of the knob, which
+      puts the resolution at the low end where the beating is slow enough to
+      hear as movement rather than as a wash; full travel is 25 cents out. The
+      copies start spread around the cycle so the attack is not comb-filtered,
+      at fixed offsets rather than random ones, because a predictable attack is
+      worth more here than an unpredictable one. The sum is divided by the root
+      of the copy count, which holds the level.
+
+      *A hard-synced layer ignores THICK.* Sync resets layer B's phase from
+      layer A every cycle, which would drag the copies back into step and leave
+      only a level change. A test pins that: with sync on, THICK at 0 and at 1
+      render identically.
+
+      *Cost:* the worst-case benchmark with THICK on every layer runs at 18.1x
+      realtime against 19.3x without, so about 6%.
+
+      *A latent bug it uncovered.* `envelopeStage()`, `formatKnobValue()` and
+      `isShown()` all tested `kind >= kFilterEnvFirst`, meaning "anything from
+      16 up is a filter-envelope slider". THICK is the first knob ever appended
+      after that block, so it was hidden behind the AMP/FILT switch and read its
+      value as a cutoff. The tests are now bounded at both ends
+      (`isFilterEnvKind`). Any knob appended after 19 would have hit this.
+
+      *Not done, and deliberately:* no stereo spread of the copies. It would
+      overlap with per-layer PAN and with SWAY (2.3), and it is one control too
+      many for what it adds.
 
 ## Phase 2 — Broader possibilities, still no mod matrix
 

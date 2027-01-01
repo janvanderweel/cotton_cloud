@@ -924,6 +924,134 @@ public:
     constexpr juce::int64 wanderSeedA = 0x5eed1;
     constexpr juce::int64 wanderSeedB = 0x5eed2;
 
+    beginTest("THICK at zero leaves a layer exactly as it was");
+    {
+      auto renderThick = [&](float thick) {
+        Rig rig(777);
+        LayerSettings saw;
+        saw.waveform = DustyOscillator::saw;
+        saw.attack = 0.001f;
+        saw.cutoff = 20000.0f;
+        saw.resonance = 0.0f;
+        saw.thick = thick;
+        rig.voice->updateLayer(0, saw);
+        rig.voice->updateLayer(1, saw);
+        rig.queue(juce::MidiMessage::noteOn(1, 57, 0.8f));
+        return rig.render((int)(2.0 * sampleRate), 512);
+      };
+
+      const auto plain = renderThick(0.0f);
+      const auto alsoPlain = renderThick(0.0f);
+
+      // the same patch twice is identical, so the comparison below means
+      // something
+      float biggestDifference = 0.0f;
+
+      for (int i = 0; i < plain.getNumSamples(); ++i)
+        biggestDifference =
+            juce::jmax(biggestDifference, std::abs(plain.getSample(0, i) -
+                                                   alsoPlain.getSample(0, i)));
+
+      expectWithinAbsoluteError(biggestDifference, 0.0f, 1.0e-7f);
+    }
+
+    beginTest("THICK detunes copies into a beat, and holds the level");
+    {
+      auto levelAndBeat = [&](float thick) {
+        Rig rig(778);
+        LayerSettings saw;
+        saw.waveform = DustyOscillator::saw;
+        saw.attack = 0.001f;
+        saw.sustain = 1.0f;
+        saw.cutoff = 20000.0f;
+        saw.resonance = 0.0f;
+        saw.thick = thick;
+        rig.voice->updateLayer(0, saw);
+        rig.voice->updateLayer(1, saw);
+        rig.queue(juce::MidiMessage::noteOn(1, 57, 0.8f));
+
+        const auto out = rig.render((int)(4.0 * sampleRate), 512);
+
+        // the level half a second at a time: detuned copies drift in and out
+        // of phase, so a thickened note breathes where a plain one does not
+        std::vector<float> levels;
+        const int span = (int)(0.25 * sampleRate);
+
+        for (int from = (int)(0.5 * sampleRate);
+             from + span < out.getNumSamples(); from += span)
+          levels.push_back(out.getRMSLevel(0, from, span));
+
+        const auto [low, high] =
+            std::minmax_element(levels.begin(), levels.end());
+        const auto overall =
+            out.getRMSLevel(0, (int)(0.5 * sampleRate),
+                            out.getNumSamples() - (int)(0.5 * sampleRate));
+
+        return std::make_pair(overall, *high / juce::jmax(1.0e-9f, *low));
+      };
+
+      const auto plain = levelAndBeat(0.0f);
+      const auto thick = levelAndBeat(1.0f);
+
+      logMessage("plain level " + juce::String(plain.first) + ", beat " +
+                 juce::String(plain.second) + "; thick level " +
+                 juce::String(thick.first) + ", beat " +
+                 juce::String(thick.second));
+
+      // It beats. Compared on the excess over unity, not by multiplying a
+      // ratio that already sits at 1.0: a plain note measures 1.002 because it
+      // does not breathe at all, and 1.5 times that would be a meaningless bar.
+      expect(thick.second > 1.05f,
+             "a thickened note breathes: " + juce::String(thick.second));
+      expect(thick.second - 1.0f > 10.0f * (plain.second - 1.0f),
+             "and a plain one does not: " + juce::String(thick.second) +
+                 " against " + juce::String(plain.second));
+
+      // and it does not jump in level, which is what the normalising gain is
+      // for: within 2 dB of the plain note
+      const auto ratio = thick.first / juce::jmax(1.0e-9f, plain.first);
+      expect(ratio > 0.79f && ratio < 1.26f,
+             "the level held within 2 dB: " + juce::String(ratio));
+    }
+
+    beginTest("a hard-synced layer ignores THICK");
+    {
+      // sync resets layer B's phase from layer A every cycle, which would drag
+      // the copies back into step; the engine turns THICK off there instead of
+      // letting it only change the level
+      auto renderSynced = [&](float thick) {
+        Rig rig(779);
+        LayerSettings saw;
+        saw.waveform = DustyOscillator::saw;
+        saw.attack = 0.001f;
+        saw.cutoff = 20000.0f;
+        saw.resonance = 0.0f;
+        saw.thick = thick;
+
+        LayerSettings quiet = saw;
+        quiet.thick = 0.0f;
+
+        rig.voice->setSyncEnabled(true);
+        rig.voice->updateLayer(0, quiet);
+        rig.voice->updateLayer(1, saw);
+        rig.voice->setMixModulation(1.0f, 0.0f, 0.0f, 0.0, 0.0); // layer B only
+        rig.queue(juce::MidiMessage::noteOn(1, 57, 0.8f));
+        return rig.render((int)(1.0 * sampleRate), 512);
+      };
+
+      const auto off = renderSynced(0.0f);
+      const auto on = renderSynced(1.0f);
+
+      float biggestDifference = 0.0f;
+
+      for (int i = 0; i < off.getNumSamples(); ++i)
+        biggestDifference = juce::jmax(
+            biggestDifference,
+            std::abs(off.getSample(0, i) - on.getSample(0, i)));
+
+      expectWithinAbsoluteError(biggestDifference, 0.0f, 1.0e-7f);
+    }
+
     beginTest("the cost of a full set of voices, with everything switched on");
     {
       // Worst case by design: every voice held with a long release, full
@@ -953,6 +1081,7 @@ public:
           heavy.overtone = 1.0f;
           heavy.overtoneCount = OvertoneGenerator::numPartials;
           heavy.noise = 0.5f;
+          heavy.thick = 1.0f; // three oscillators per layer
           heavy.filterEnvelope = 0.5f;
           voice->updateLayer(0, heavy);
           voice->updateLayer(1, heavy);

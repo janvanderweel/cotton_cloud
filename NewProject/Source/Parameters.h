@@ -42,6 +42,16 @@ inline constexpr float maxGlideSeconds = 2.0f;
 inline constexpr float minMasterDecibels = -12.0f;
 inline constexpr float maxMasterDecibels = 12.0f;
 
+/** THICK runs this many detuned copies either side of a layer's oscillator,
+    so the layer sounds as numThickCopies * 2 + 1 oscillators in total. One
+    copy each side keeps the centre pitch true and is enough for warmth; the
+    JP-8000's Supersaw used three each side. */
+inline constexpr int numThickCopies = 1;
+
+/** How far the outermost copy sits from the centre pitch at full THICK, in
+    cents. */
+inline constexpr float maxThickCents = 25.0f;
+
 /** How far the pitch wheel can be set to bend, in semitones either way. Two
     is what most players expect, so it stays the default. */
 inline constexpr int maxBendRangeSemitones = 24;

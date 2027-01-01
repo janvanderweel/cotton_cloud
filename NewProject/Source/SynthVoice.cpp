@@ -497,6 +497,13 @@ void SynthVoice::startNote(int midiNoteNumber, float velocity,
 
   for (auto &layer : layers) {
     layer.oscillator.reset();
+
+    for (size_t i = 0; i < layer.thickCopies.size(); ++i) {
+      layer.thickCopies[i].reset();
+      layer.thickCopies[i].setPhase((double)(i + 1) /
+                                    (double)(layer.thickCopies.size() + 1));
+    }
+
     layer.overtones.reset();
     layer.currentLevelCompensation = 1.0f;
     layer.noise.reset();
@@ -577,6 +584,39 @@ void SynthVoice::pitchWheelMoved(int newPitchWheelValue) {
   applyFrequencies();
 }
 
+/** Works out how loud the detuned copies are, how far out they sit and what
+    gain keeps the sum level with a single oscillator.
+
+    THICK rises as the square of the knob, so the low end of the travel has the
+    resolution: that is where the beating is slow enough to hear as movement
+    rather than as a wash. At zero the copies are silent and the normalising
+    gain is exactly one, so a layer sounds precisely as it did before THICK
+    existed.
+
+    A layer hard-synced to another ignores THICK. Sync resets the oscillator's
+    phase from its master on every cycle, which would pull the copies back into
+    step and cancel the detune, leaving only a level change. */
+void SynthVoice::applyThick(Layer &layer, float amount) {
+  const bool synced = &layer == &layers[1] && syncEnabled;
+  const float wanted = synced ? 0.0f : juce::jlimit(0.0f, 1.0f, amount);
+  const float gain = wanted * wanted;
+  const float cents = dusty::maxThickCents * gain;
+
+  if (!parametersDiffer(layer.thickGain, gain) &&
+      !parametersDiffer(layer.thickCents, cents))
+    return;
+
+  layer.thickGain = gain;
+  layer.thickCents = cents;
+
+  // copies are only partly correlated with the centre, so their powers add;
+  // dividing by the root keeps the level steady as they fade in
+  layer.thickNormalise =
+      1.0f / std::sqrt(1.0f + (float)layer.thickCopies.size() * gain * gain);
+
+  applyFrequency(layer);
+}
+
 void SynthVoice::applyFrequency(Layer &layer) {
   const double frequency =
       baseFrequency * layer.drift * bendRatio * layer.tuneRatio *
@@ -586,6 +626,17 @@ void SynthVoice::applyFrequency(Layer &layer) {
 
   layer.oscillator.setFrequency(frequency);
   layer.overtones.setFrequency(frequency);
+
+  // the copies sit either side of the centre pitch, the first pair furthest
+  // out, so the centre pitch stays true however far they spread
+  for (size_t i = 0; i < layer.thickCopies.size(); ++i) {
+    const int step = (int)(i / 2) + 1;
+    const float cents = layer.thickCents * (float)step /
+                        (float)dusty::numThickCopies;
+    const double ratio = std::exp2((double)((i % 2 == 0) ? cents : -cents) /
+                                   1200.0);
+    layer.thickCopies[i].setFrequency(frequency * ratio);
+  }
 }
 
 void SynthVoice::applyFrequencies() {
@@ -605,6 +656,11 @@ void SynthVoice::prepareToPlay(double newSampleRate, int samplesPerBlock,
   for (auto &layer : layers) {
     layer.oscillator.prepare(newSampleRate);
     layer.oscillator.setWaveform(DustyOscillator::saw);
+
+    for (auto &copy : layer.thickCopies) {
+      copy.prepare(newSampleRate);
+      copy.setWaveform(DustyOscillator::saw);
+    }
 
     layer.overtones.prepare(newSampleRate);
     layer.noise.prepare(newSampleRate);
@@ -750,7 +806,24 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
         applyFrequency(layer);
 
       const auto overtone = layer.overtones.getNextSample();
-      layerData[sample] = layer.oscillator.getNextSample() +
+
+      // THICK sums detuned copies around the centre oscillator. Hard sync
+      // resets layer B's phase from layer A on every cycle, which would drag
+      // the copies back into step and undo the detune, so a synced layer
+      // ignores THICK (see applyThick).
+      float oscillatorSample = layer.oscillator.getNextSample();
+
+      if (layer.thickGain > 0.0f) {
+        float copies = 0.0f;
+
+        for (auto &copy : layer.thickCopies)
+          copies += copy.getNextSample();
+
+        oscillatorSample =
+            (oscillatorSample + layer.thickGain * copies) * layer.thickNormalise;
+      }
+
+      layerData[sample] = oscillatorSample +
                           preFilterOvertoneShare * overtone +
                           layer.noise.getNextSample();
       postData[sample] = postFilterOvertoneShare * overtone;
@@ -1029,7 +1102,12 @@ void SynthVoice::updateLayer(int layerIndex, const LayerSettings &settings) {
   if (layer.waveform != settings.waveform) {
     layer.waveform = settings.waveform;
     layer.oscillator.setWaveform(settings.waveform);
+
+    for (auto &copy : layer.thickCopies)
+      copy.setWaveform(settings.waveform);
   }
+
+  applyThick(layer, settings.thick);
 
   layer.overtones.setAmount(settings.overtone);
   layer.overtoneBright = settings.overtoneBright;

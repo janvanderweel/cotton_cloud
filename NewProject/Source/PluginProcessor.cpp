@@ -103,6 +103,7 @@ DustySynthAudioProcessor::findLayerParameters(const juce::String &suffix,
   p.overtoneBalance = find("OVERTONE_BALANCE");
   p.overtoneCount = find("OVERTONE_COUNT");
   p.noise = find("NOISE");
+  p.thick = find("THICK");
   p.tune = find("TUNE");
   p.fine = find("FINE");
   p.filterEnvelope = find("FILTER_ENV");
@@ -131,6 +132,7 @@ DustySynthAudioProcessor::readLayerSettings(const LayerParameters &p) {
   s.overtoneBalance = p.overtoneBalance->load();
   s.overtoneCount = juce::roundToInt(p.overtoneCount->load());
   s.noise = p.noise->load();
+  s.thick = p.thick->load();
   s.tune = juce::roundToInt(p.tune->load());
   s.fine = p.fine->load();
   s.filterEnvelope = p.filterEnvelope->load();

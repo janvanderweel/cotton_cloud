@@ -157,6 +157,8 @@ inline juce::String hintFor(juce::String id) {
                   "At zero every note is equally loud."},
       {"VEL_FILTER", "How much the force of your keypress changes the "
                      "brightness. Harder hits sound brighter."},
+      {"THICK", "Adds slightly detuned copies of this layer, so one note "
+                "sounds like several playing together. Off at zero."},
       {"DRIVE", "Warms up and thickens the sound with gentle distortion."},
       {"MASTER", "The overall loudness, after everything else. Use it to make "
                  "one sound sit at the same level as another."},
@@ -200,6 +202,9 @@ inline int flowStagesFor(juce::String id) {
   if (id == "WAVE_A" || id == "WAVE" || id == "TUNE" || id == "FINE" ||
       id == "SYNC" || id == "GLIDE" || id == "VOICE_MODE" ||
       id == "TIDE_PITCH" || id == "BEND_RANGE")
+    return flowOsc;
+
+  if (id == "THICK")
     return flowOsc;
 
   if (id.startsWith("OVERTONE") || id == "NOISE")

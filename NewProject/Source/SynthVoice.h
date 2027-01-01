@@ -143,7 +143,6 @@ private:
 };
 
 /** An ADSR whose segments are exponential rather than straight lines.
-
     Each stage is a one-pole heading for a target it never reaches: the attack
     climbs towards a point above full level and stops on the way past 1, and
     the decay and release fall towards a point below zero. That is what an
@@ -380,6 +379,7 @@ struct LayerSettings {
   float overtoneBalance = 0.5f;
   int overtoneCount = OvertoneGenerator::numPartials;
   float noise = 0.0f;
+  float thick = 0.0f;      // 0 = one oscillator, 1 = fully detuned copies
   int tune = 0;            // semitones
   float fine = 0.0f;       // cents
   float filterEnvelope = 0.0f; // -1..1, scales the envelope sweep
@@ -484,6 +484,13 @@ private:
 
   struct Layer {
     DustyOscillator oscillator;
+    /** Detuned copies of the oscillator, which THICK fades in. The centre
+        oscillator above always sounds, so at THICK 0 a layer is exactly what
+        it was before these existed. */
+    std::array<DustyOscillator, 2 * dusty::numThickCopies> thickCopies;
+    float thickGain = 0.0f;      // how loud each copy is, 0 to 1
+    float thickNormalise = 1.0f; // keeps the sum at the level of one oscillator
+    float thickCents = 0.0f;     // how far the outer copies sit from centre
     OvertoneGenerator overtones;
     NoiseGenerator noise;
     juce::dsp::LadderFilter<float> filter;
@@ -525,6 +532,9 @@ private:
 
   void updateFilterCutoff(Layer &layer);
   void applyOvertoneBrightness(Layer &layer);
+
+  /** Sets how loud the detuned copies are and how far out they sit. */
+  void applyThick(Layer &layer, float amount);
 
   /** Derives the wander starting points, the LFO phase offset and the noise
       seeds from the current state of `random`. */

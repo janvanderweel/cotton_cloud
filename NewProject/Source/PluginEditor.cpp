@@ -17,15 +17,28 @@
 namespace {
 
 constexpr int kNumLayers = 2;
-constexpr int kKnobsPerLayer = 20;
+constexpr int kKnobsPerLayer = 21;
 
 // Knob kinds 0-3 are the amplitude envelope and 16-19 the filter envelope.
 // Both sets share the same sliders area; the switch above it picks the set.
+// Kinds past the filter envelope are ordinary knobs, so these tests are
+// bounded at both ends: they used to read "anything from 16 up", which hid the
+// first knob appended after it behind the AMP/FILT switch.
 constexpr int kFilterEnvFirst = 16;
+constexpr int kNumEnvelopeStages = 4;
+
+// THICK, appended after the filter envelope
+constexpr int kThickKind = 20;
+
+constexpr bool isFilterEnvKind(int kind) {
+  return kind >= kFilterEnvFirst && kind < kFilterEnvFirst + kNumEnvelopeStages;
+}
 
 /** 0-3 (attack, decay, sustain, release) for an envelope slider, else -1. */
 constexpr int envelopeStage(int kind) {
-  return kind < 4 ? kind : kind >= kFilterEnvFirst ? kind - kFilterEnvFirst : -1;
+  return kind < kNumEnvelopeStages  ? kind
+         : isFilterEnvKind(kind) ? kind - kFilterEnvFirst
+                                 : -1;
 }
 
 using LAF = dusty::LookAndFeel;
@@ -34,18 +47,18 @@ const char *const paramIds[kNumLayers][kKnobsPerLayer] = {
     {"ATTACK", "DECAY", "SUSTAIN", "RELEASE", "CUTOFF", "RESONANCE",
      "OVERTONE", "OVERTONE_BRIGHT", "OVERTONE_BALANCE", "OVERTONE_COUNT",
      "NOISE", "TUNE", "FINE", "FILTER_ENV", "KEY_TRACK", "PAN",
-     "FILTER_ATK", "FILTER_DCY", "FILTER_SUS", "FILTER_REL"},
+     "FILTER_ATK", "FILTER_DCY", "FILTER_SUS", "FILTER_REL", "THICK"},
     {"ATTACK_B", "DECAY_B", "SUSTAIN_B", "RELEASE_B", "CUTOFF_B",
      "RESONANCE_B", "OVERTONE_B", "OVERTONE_BRIGHT_B", "OVERTONE_BALANCE_B",
      "OVERTONE_COUNT_B", "NOISE_B", "TUNE_B", "FINE_B", "FILTER_ENV_B",
      "KEY_TRACK_B", "PAN_B", "FILTER_ATK_B", "FILTER_DCY_B", "FILTER_SUS_B",
-     "FILTER_REL_B"}};
+     "FILTER_REL_B", "THICK_B"}};
 
 const juce::String knobNames[kKnobsPerLayer] = {
     "ATTACK",  "DECAY",  "SUSTAIN", "RELEASE", "CUTOFF", "RESONANCE",
     "AMOUNT",  "BRIGHT", "BALANCE", "COUNT",   "NOISE",
     "TUNE",    "FINE",   "ENV",     "KEY",    "PAN",
-    "ATTACK",  "DECAY",  "SUSTAIN", "RELEASE"};
+    "ATTACK",  "DECAY",  "SUSTAIN", "RELEASE", "THICK"};
 
 const char *const modParamIds[] = {
     "MIX_DEPTH", "RATE_DIV", "MIX_RANDOM", "TIDE",      "VEL_AMP",
@@ -77,7 +90,7 @@ static_assert(std::size(modDefaults) == ModKnob::count,
 const double defaultValues[kKnobsPerLayer] = {0.1, 0.1, 1.0, 0.4, 2000.0,
                                               0.1, 0.0, 0.5, 0.5, 6.0,
                                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-                                              0.1, 0.1, 1.0, 0.4};
+                                              0.1, 0.1, 1.0, 0.4, 0.0};
 
 juce::String formatPercent(double value) {
   return juce::String(juce::roundToInt(value * 100.0)) + " %";
@@ -131,7 +144,7 @@ juce::String formatMod(int i, double value) {
 }
 
 juce::String formatKnobValue(int kind, double value) {
-  if (kind >= kFilterEnvFirst)
+  if (isFilterEnvKind(kind))
     kind -= kFilterEnvFirst; // the filter envelope reads like the amp one
 
   switch (kind) {
@@ -147,6 +160,7 @@ juce::String formatKnobValue(int kind, double value) {
   case 6:  // overtone amount
   case 7:  // overtone brightness
   case 10: // noise
+  case kThickKind:
     return formatPercent(value);
 
   case 4: // cutoff
@@ -763,7 +777,7 @@ void DustyEditorView::resized() {
                 envColumn, mixColumn, motionColumn, wanderColumn,
                 effectsColumn,
                 numColumns };
-  constexpr int columnWidths[] = {88, 128, 200, 208, 152, 100, 208, 150, 164};
+  constexpr int columnWidths[] = {88, 128, 264, 208, 152, 100, 208, 150, 164};
   static_assert(std::size(columnWidths) == numColumns, "one width per column");
 
   int columnX[numColumns + 1];
@@ -880,15 +894,19 @@ void DustyEditorView::resized() {
     placeLayerCell(layer, 14, filter.getX() + filterCell, top + 124,
                    filterCell, 44);
 
-    // texture: the overtone stack, the count as a bar, and the noise
+    // texture: what is added to the oscillator. THICK sits first, nearest the
+    // oscillator it copies, then the overtone stack, the count as a bar, and
+    // the noise.
     const auto texture = content(textureColumn);
-    const int cell = texture.getWidth() / 3;
+    const int cell = texture.getWidth() / 4;
     textureCaptionRects[(size_t)layer] = {texture.getX(), rowY + 4,
                                           texture.getWidth(), 12};
 
+    placeLayerCell(layer, kThickKind, texture.getX(), top + 4, cell, 44);
+
     for (int slot = 0; slot < 3; ++slot)
-      placeLayerCell(layer, 6 + slot, texture.getX() + slot * cell, top + 4,
-                     cell, 44);
+      placeLayerCell(layer, 6 + slot, texture.getX() + (slot + 1) * cell,
+                     top + 4, cell, 44);
 
     {
       const auto index = (size_t)(layer * knobsPerLayer + 9);
@@ -1698,7 +1716,7 @@ bool DustyEditorView::isShown(int knobIndex) const {
   const int kind = knobIndex % knobsPerLayer;
 
   return envelopeStage(kind) < 0 ||
-         (kind >= kFilterEnvFirst) ==
+         isFilterEnvKind(kind) ==
              showsFilterEnvelope(knobIndex / knobsPerLayer);
 }
 
@@ -1968,9 +1986,11 @@ juce::String DustyEditorView::controlLabel(int index) const {
 
   if (kind == 15)
     group = "OUTPUT";
+  else if (kind == kThickKind)
+    group = "TEXTURE";
   else if (kind < 4)
     group = "ENVELOPE";
-  else if (kind >= kFilterEnvFirst)
+  else if (isFilterEnvKind(kind))
     group = "FILTER ENV";
   else if (kind < 6 || kind >= 13)
     group = "FILTER";
