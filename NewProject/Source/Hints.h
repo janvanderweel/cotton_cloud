@@ -169,7 +169,8 @@ inline juce::String hintFor(juce::String id) {
       {"SWAY", "Lets the slow movement walk the two layers across the stereo "
                "picture, each one the opposite way."},
       {"MIX_MODE", "What the far end of the fader gives you: layer B on its "
-                   "own, or the two layers multiplied into a bell-like ring."},
+                   "own, the two layers multiplied into a bell-like ring, or "
+                   "layer A shaping layer B into metallic FM tones."},
 
       // presets
       {"PRESET_PREV", "Go to the previous preset."},

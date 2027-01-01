@@ -53,13 +53,22 @@ inline constexpr float maxMasterDecibels = 12.0f;
 
     The consequence of RING, accepted deliberately: layer B is never heard on
     its own there. It is only ever a modulator. New modes go on the end. */
-enum MixMode : int { mixModeBlend = 0, mixModeRing, numMixModes };
+enum MixMode : int { mixModeBlend = 0, mixModeRing, mixModeFm, numMixModes };
 
-inline juce::StringArray mixModeLabels() { return {"BLEND", "RING"}; }
+/** Short on purpose: three segments share the 100 px of the mix column, so
+    about 33 px each. "A/B" rather than "MIX" so it does not simply repeat the
+    column's own caption. */
+inline juce::StringArray mixModeLabels() { return {"A/B", "RING", "FM"}; }
 
 /** How much the ring product is lifted to sit at a comparable level to the
     blend. Two signals multiplied land far quieter than either alone. */
 inline constexpr float ringMakeUp = 1.9f;
+
+/** How far layer A can push layer B's phase in FM, in cycles. There is no
+    separate depth control: the modulator is layer A after its own filter and
+    envelope, so A's CUTOFF sets how bright the FM gets and A's envelope makes
+    the FM depth follow it. */
+inline constexpr float maxFmIndex = 0.5f;
 
 /** THICK runs this many detuned copies either side of a layer's oscillator,
     so the layer sounds as numThickCopies * 2 + 1 oscillators in total. One

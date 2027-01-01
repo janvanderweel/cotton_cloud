@@ -185,6 +185,18 @@ float DustyOscillator::getNextSample() {
   return value;
 }
 
+float DustyOscillator::getNextPhaseModulatedSine(double offsetCycles) {
+  const auto value = (float)std::sin((phase + offsetCycles) *
+                                     juce::MathConstants<double>::twoPi);
+
+  phase += increment;
+  wrapped = phase >= 1.0;
+  if (wrapped)
+    phase -= 1.0;
+
+  return value;
+}
+
 float DustyOscillator::getNominalRms() const {
   switch (waveform) {
   case sine:
@@ -819,7 +831,15 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
       // resets layer B's phase from layer A on every cycle, which would drag
       // the copies back into step and undo the detune, so a synced layer
       // ignores THICK (see applyThick).
-      float oscillatorSample = layer.oscillator.getNextSample();
+      // In FM, layer B is a sine carrier whose phase layer A pushes about.
+      // The modulator is A after its own filter and envelope, so A's CUTOFF
+      // decides how bright the FM gets and A's envelope makes the FM depth
+      // follow it, which is why FM needs no depth control of its own.
+      float oscillatorSample =
+          (mixMode == dusty::mixModeFm && layerIndex == 1)
+              ? layer.oscillator.getNextPhaseModulatedSine(
+                    (double)(dusty::maxFmIndex * masterSignal[(size_t)sample]))
+              : layer.oscillator.getNextSample();
 
       if (layer.thickGain > 0.0f) {
         float copies = 0.0f;
@@ -897,7 +917,8 @@ bool SynthVoice::renderChunk(juce::AudioBuffer<float> &outputBuffer,
     // layer A's finished signal, which RING multiplies layer B by. Taken
     // before pan and the blend, so it is the layer itself rather than its
     // share of the output.
-    if (isMaster && mixMode == dusty::mixModeRing)
+    if (isMaster && (mixMode == dusty::mixModeRing ||
+                     mixMode == dusty::mixModeFm))
       std::copy(layerBuffer.getReadPointer(0),
                 layerBuffer.getReadPointer(0) + numSamples,
                 masterSignal.begin());

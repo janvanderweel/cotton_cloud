@@ -155,6 +155,7 @@ private:
   bool showsFilterEnvelope(int layer) const;
   bool isShown(int knobIndex) const;
   void updateEnvelopeView(int layer);
+  void updateMixMode();
   void updateEnvelopeMarker(int layer);
   int activeLayerIndex() const;
   void capturePresetBaseline();

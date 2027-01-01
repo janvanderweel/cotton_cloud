@@ -300,18 +300,31 @@ routing path.
       and the first mode was labelled MIX, duplicating the column caption. With
       two modes each segment is 50 px, so BLEND fits.
 
-- [ ] **2.1b FM, deferred with a question attached.** FM needs layer A's signal
-      to offset layer B's oscillator phase per sample. `DustyOscillator` is
-      band-limited with PolyBLEP, and offsetting its phase breaks the BLEP's
-      idea of where the discontinuity is, so the anti-aliasing stops working
-      exactly where FM makes the most high harmonics. That is a design question
-      rather than more work.
-      *The options, when it is picked up:* restrict FM to a sine carrier, where
-      there is no discontinuity to band-limit and the maths is clean; or accept
-      aliasing on the other waveforms; or add a phase-offset path to the
-      oscillator that keeps the BLEP correct, which is the real but largest fix.
-      `MIX_MODE` is a choice list, so FM appends to the end without disturbing
-      saved patches.
+- [x] **2.1b FM, on a sine carrier that the panel admits to.** In FM, layer B
+      is a sine whose phase layer A pushes about. A sine has no discontinuity,
+      so the PolyBLEP question that held this up does not arise; offsetting the
+      phase of a saw or a pulse would have placed the BLEP correction against
+      the unmodulated phase and broken the anti-aliasing exactly where FM makes
+      the most high harmonics.
+      *The honesty problem, and the answer.* A sine carrier means layer B's
+      waveform selector is not in charge. Rather than hide that, the selector
+      fades in FM mode, reusing the gesture the MOVES switches already use when
+      WANDER is at zero: this control is doing nothing, and here is the visible
+      reason. A hidden sine behind the selected waveform was considered and
+      rejected, because the panel would then be showing a waveform nobody
+      hears.
+      *No depth control, on purpose.* The modulator is layer A taken after its
+      own filter and envelope, the same point RING uses, so A's CUTOFF sets how
+      bright the FM gets and A's envelope makes the FM depth follow it. That is
+      both the brightness control FM needs and a safety valve on aliasing, and
+      it is one knob that did not have to be added.
+      *Measured:* two layers on A3, so carrier and modulator are both 220 Hz.
+      The third harmonic sits at 0.005 blended and 0.072 with FM. A second test
+      pins that layer B renders identically whether its selector says sine or
+      saw, which is the engine half of the dimming.
+      *Labels:* three segments share the mix column's 100 px, about 33 px each,
+      so the first mode is "A/B" rather than "BLEND", which no longer fits, and
+      rather than "MIX", which would repeat the column's own caption.
 
 - [x] **2.2 SUB per layer.** A sine an octave below each layer, before the
       filter like everything else in the layer, so the cutoff and the envelope

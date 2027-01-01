@@ -1069,6 +1069,103 @@ public:
       expectWithinAbsoluteError(biggestDifference, 0.0f, 1.0e-7f);
     }
 
+    beginTest("FM makes sidebands a blend does not, and only on layer B");
+    {
+      auto renderMode = [&](int mode, int waveB) {
+        Rig rig(4003);
+        LayerSettings a;
+        a.waveform = DustyOscillator::sine;
+        a.attack = 0.001f;
+        a.sustain = 1.0f;
+        a.cutoff = 20000.0f;
+        a.resonance = 0.0f;
+
+        LayerSettings b = a;
+        b.waveform = waveB;
+
+        rig.voice->setMixMode(mode);
+        rig.voice->updateLayer(0, a);
+        rig.voice->updateLayer(1, b);
+        rig.voice->setMixModulation(1.0f, 0.0f, 0.0f, 0.0, 0.0); // layer B end
+        rig.queue(juce::MidiMessage::noteOn(1, 57, 0.8f));
+        return rig.render((int)(1.0 * sampleRate), 512);
+      };
+
+      auto energyAt = [&](const juce::AudioBuffer<float> &buffer,
+                          double frequency) {
+        const double w = juce::MathConstants<double>::twoPi * frequency /
+                         sampleRate;
+        const double coeff = 2.0 * std::cos(w);
+        double s1 = 0.0, s2 = 0.0;
+        const int from = (int)(0.2 * sampleRate);
+
+        for (int i = from; i < buffer.getNumSamples(); ++i) {
+          const double s = (double)buffer.getSample(0, i) + coeff * s1 - s2;
+          s2 = s1;
+          s1 = s;
+        }
+
+        return std::sqrt(s1 * s1 + s2 * s2 - coeff * s1 * s2) /
+               (double)(buffer.getNumSamples() - from);
+      };
+
+      // both layers on A3, so carrier and modulator are both 220 Hz: FM then
+      // puts sidebands at every multiple of 220
+      const auto blended =
+          renderMode(dusty::mixModeBlend, DustyOscillator::sine);
+      const auto fmmed = renderMode(dusty::mixModeFm, DustyOscillator::sine);
+
+      const auto blendedThird = energyAt(blended, 660.0);
+      const auto fmThird = energyAt(fmmed, 660.0);
+
+      logMessage("third harmonic: " + juce::String(blendedThird) +
+                 " blended, " + juce::String(fmThird) + " with FM");
+
+      // a plain sine has essentially nothing up there
+      expect(fmThird > 10.0 * blendedThird,
+             "FM generates sidebands a sine blend does not: " +
+                 juce::String(fmThird) + " against " +
+                 juce::String(blendedThird));
+    }
+
+    beginTest("FM reads layer B as a sine whatever its waveform says");
+    {
+      // the selector is dimmed in the editor to show this; here it is the
+      // engine side that matters, since offsetting the phase of a waveform
+      // with a discontinuity would break its anti-aliasing
+      auto renderWave = [&](int waveB) {
+        Rig rig(4004);
+        LayerSettings a;
+        a.waveform = DustyOscillator::sine;
+        a.attack = 0.001f;
+        a.sustain = 1.0f;
+        a.cutoff = 20000.0f;
+        a.resonance = 0.0f;
+
+        LayerSettings b = a;
+        b.waveform = waveB;
+
+        rig.voice->setMixMode(dusty::mixModeFm);
+        rig.voice->updateLayer(0, a);
+        rig.voice->updateLayer(1, b);
+        rig.voice->setMixModulation(1.0f, 0.0f, 0.0f, 0.0, 0.0);
+        rig.queue(juce::MidiMessage::noteOn(1, 57, 0.8f));
+        return rig.render((int)(0.5 * sampleRate), 512);
+      };
+
+      const auto asSine = renderWave(DustyOscillator::sine);
+      const auto asSaw = renderWave(DustyOscillator::saw);
+
+      float biggestDifference = 0.0f;
+
+      for (int i = 0; i < asSine.getNumSamples(); ++i)
+        biggestDifference = juce::jmax(
+            biggestDifference,
+            std::abs(asSine.getSample(0, i) - asSaw.getSample(0, i)));
+
+      expectWithinAbsoluteError(biggestDifference, 0.0f, 1.0e-7f);
+    }
+
     beginTest("SUB adds weight an octave down, and nothing at zero");
     {
       auto spectrumAt = [&](float sub, int bin) {

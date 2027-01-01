@@ -42,6 +42,17 @@ public:
   void setWaveform(int newWaveform) { waveform = newWaveform; }
 
   float getNextSample();
+
+  /** Advances by one sample and returns a sine read `offsetCycles` away from
+      the current phase, for phase modulation.
+
+      A sine and nothing else, on purpose. Offsetting the phase of a waveform
+      that has a discontinuity in it would break the PolyBLEP correction, which
+      is placed relative to the unmodulated phase, so the anti-aliasing would
+      fail exactly where FM makes the most high harmonics. A sine has no
+      discontinuity to correct. */
+  float getNextPhaseModulatedSine(double offsetCycles);
+
   float getNominalRms() const;
 
   /** True when the last sample completed a cycle. wrapFraction() then says

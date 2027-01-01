@@ -48,6 +48,11 @@ public:
   /** Called on a right click (or control-click). */
   std::function<void()> onContextMenu;
 
+  /** Fades the whole control, to show that something else has taken the
+      choice out of its hands. The same gesture the MOVES switches use when
+      WANDER is at zero. */
+  void setDimmed(bool shouldDim);
+
 private:
   int indexAt(juce::Point<int> position) const;
   void setSelected(int newIndex);
@@ -59,6 +64,7 @@ private:
   int selected = 0;
   int hovered = -1;
   int markedIndex = -1;
+  bool dimmed = false;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WaveSelector)
 };

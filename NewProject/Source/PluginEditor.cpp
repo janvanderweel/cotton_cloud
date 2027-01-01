@@ -588,10 +588,12 @@ DustyEditorView::DustyEditorView(
 
     mixModeSelector = std::make_unique<WaveSelector>(*mixModeParameter,
                                                      dusty::mixModeLabels());
+    mixModeSelector->onSelectionChanged = [this](int) { updateMixMode(); };
     mixModeSelector->onContextMenu = [this] {
       showMidiMenu(-1, -1, "MIX_MODE");
     };
     addAndMakeVisible(*mixModeSelector);
+    updateMixMode();
 
     auto *freezeParameter = audioProcessor.apvts.getParameter("TAPE_FREEZE");
     jassert(freezeParameter != nullptr);
@@ -1739,6 +1741,15 @@ bool DustyEditorView::isShown(int knobIndex) const {
   return envelopeStage(kind) < 0 ||
          isFilterEnvKind(kind) ==
              showsFilterEnvelope(knobIndex / knobsPerLayer);
+}
+
+void DustyEditorView::updateMixMode() {
+  // In FM, layer B is a sine carrier whatever its waveform selector says, so
+  // the selector fades to show the choice has been taken out of its hands.
+  const bool forced =
+      mixModeSelector->getSelectedIndex() == dusty::mixModeFm;
+
+  waveSelectors[1]->setDimmed(forced);
 }
 
 void DustyEditorView::updateEnvelopeView(int layer) {

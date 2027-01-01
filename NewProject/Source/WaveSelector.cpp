@@ -125,8 +125,26 @@ void WaveSelector::setSelected(int newIndex) {
     onSelectionChanged(selected);
 }
 
+void WaveSelector::setDimmed(bool shouldDim) {
+  if (dimmed == shouldDim)
+    return;
+
+  dimmed = shouldDim;
+  repaint();
+}
+
 void WaveSelector::paint(juce::Graphics &g) {
   using namespace dusty;
+
+  // one layer for the whole control, so the fill, the rules, the glyphs and
+  // the text all fade together
+  if (dimmed)
+    g.beginTransparencyLayer(0.3f);
+
+  const juce::ScopeGuard endDim{[&] {
+    if (dimmed)
+      g.endTransparencyLayer();
+  }};
 
   const auto ink = colour(palette::ink);
   const auto body = colour(palette::body);
