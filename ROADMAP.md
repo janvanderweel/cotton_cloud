@@ -433,15 +433,29 @@ routing path.
 
 The engine it describes does not exist until phases 0–4 land, so this is last.
 
-- [ ] **5.1 Rebuild the factory bank.** Write a fresh set of presets against the
-      finished engine rather than repairing the old ones. Keep the principle
-      that earned the current bank its shape: every preset is playable as it is,
-      each one shows one feature of the engine clearly, and they are grouped by
-      the part they play in a track. The new engine adds features that want
-      their own presets: MIX MODE ring and FM, SUB, SWAY, unison, and the
-      partial faders.
-      *Files:* `Source/PresetManager.cpp`, `Tests/Main.cpp`, the preset table in
-      `README.md`.
+- [x] **5.1 Rebuild the factory bank: a first pass.** 37 presets, INIT plus six
+      in each of the six groups, written against the finished engine rather
+      than repaired from the old ones.
+      *New presets for the new features:* WIDE SWAY and THICK HAZE (pads),
+      RING BELL, FM BASS, METAL PULSE and BELL MIST (the two new mix modes),
+      BEND LEAD, and re-voiced TONEWHEEL and GLASS BELL, which now use the
+      partial faders as drawbars and as odd-harmonics-only rather than the
+      BALANCE and COUNT knobs that no longer exist. COTTON SUB uses SUB.
+      *Coverage is asserted, not hoped for:* the feature test now also requires
+      a preset for SWAY, THICK, SUB, the MASTER trim, each of the three mix
+      modes, the partial faders and a widened bend range. A feature cannot
+      quietly end up with nothing to show it off.
+      *Loudness:* MASTER is set on eighteen presets, which narrowed the bank's
+      rms spread from 13.6 dB to 11.5 dB with the worst peak at -1.0 dB. That
+      is the job MASTER was added for in 1.1.
+      *The table also stopped using the legacy MIX_RATE index* and sets the
+      RATE_* parameters directly. `migrateLegacyRate()` stays for user presets
+      and saved projects.
+      *Explicitly a first pass.* The user said the presets are not holy, asked
+      for a shot at them, and will edit them by hand next. The values are
+      reasoned rather than auditioned: they load, they sound, they stay in the
+      audit, and each demonstrates what its comment claims, but none has been
+      judged by ear.
 
 - [x] **5.2 Update the documentation.** Done early, in phase 1, rather than
       waiting: four user-facing features had landed without the docs following

@@ -2178,13 +2178,13 @@ public:
       presets.selectPreset(findPreset(presets, "DUSTY BASS"));
       const auto bass = plainValue(processor.apvts, "CUTOFF");
 
-      presets.selectPreset(findPreset(presets, "HALO CHOIR"));
-      const auto choir = plainValue(processor.apvts, "CUTOFF");
-      expect(std::abs(choir - bass) > 1.0f, "the two presets differ");
+      presets.selectPreset(findPreset(presets, "GLASS BELL"));
+      const auto bell = plainValue(processor.apvts, "CUTOFF");
+      expect(std::abs(bell - bass) > 1.0f, "the two presets differ");
 
       // comparing now should not reach back past the load to the older preset
       presets.toggleComparison();
-      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), choir,
+      expectWithinAbsoluteError(plainValue(processor.apvts, "CUTOFF"), bell,
                                 1.0f);
     }
 
@@ -2673,12 +2673,12 @@ public:
       directory.getChildFile("OLD RATE.xml").deleteFile();
     }
 
-    beginTest("the factory bank has 31 grouped, uniquely named presets");
+    beginTest("the factory bank has 37 grouped, uniquely named presets");
     {
       TestProcessor processor;
       PresetManager presets(processor.apvts);
-      expectEquals(presets.getNumFactoryPresets(), 31);
-      expectEquals(presets.getNumPresets(), 31);
+      expectEquals(presets.getNumFactoryPresets(), 37);
+      expectEquals(presets.getNumPresets(), 37);
       expectEquals(presets.getCurrentName(), juce::String("INIT"));
       expectEquals(presets.getName(0), juce::String("INIT"));
 
@@ -2750,29 +2750,28 @@ public:
 
       presets.selectPreset(indexOfPreset(presets, "MINI LEAD"));
       expectEquals(plainValue(processor.apvts, "VOICE_MODE"), 1.0f);
-      expectEquals(plainValue(processor.apvts, "WAVE_B"), 6.0f);
       expectWithinAbsoluteError(plainValue(processor.apvts, "GLIDE"), 0.08f,
                                 0.001f);
 
       presets.selectPreset(indexOfPreset(presets, "SYNC LEAD"));
       expectEquals(plainValue(processor.apvts, "SYNC"), 1.0f);
-      expectEquals(plainValue(processor.apvts, "TUNE_B"), 7.0f);
+      expectEquals(plainValue(processor.apvts, "TUNE_B"), 12.0f);
 
       presets.selectPreset(indexOfPreset(presets, "WOBBLE BASS"));
-      expectEquals(plainValue(processor.apvts, "VOICE_MODE"), 1.0f);
-      expectEquals(plainValue(processor.apvts, "TUNE_B"), -12.0f);
       // a dotted eighth, for a rolling wobble
       expectEquals(plainValue(processor.apvts, "RATE_MODE"), 0.0f);
       expectEquals(plainValue(processor.apvts, "RATE_DIV"), 6.0f); // 1/8
       expectEquals(plainValue(processor.apvts, "RATE_FEEL"), 1.0f); // dotted
 
       presets.selectPreset(indexOfPreset(presets, "ACID LINE"));
-      expectWithinAbsoluteError(plainValue(processor.apvts, "DRIVE"), 0.3f,
+      expectEquals(plainValue(processor.apvts, "VOICE_MODE"), 1.0f);
+      expectWithinAbsoluteError(plainValue(processor.apvts, "DRIVE"), 0.35f,
                                 0.001f);
 
       presets.selectPreset(0); // INIT clears them again
       expectEquals(plainValue(processor.apvts, "VOICE_MODE"), 0.0f);
       expectEquals(plainValue(processor.apvts, "TUNE_B"), 0.0f);
+      expectEquals(plainValue(processor.apvts, "MIX_MODE"), 0.0f);
       expectEquals(plainValue(processor.apvts, "SYNC"), 0.0f);
       expectEquals(plainValue(processor.apvts, "DRIVE"), 0.0f);
     }
@@ -2828,7 +2827,7 @@ public:
       TestProcessor processor;
       PresetManager presets(processor.apvts);
 
-      for (const char *name : {"VELVET NEBULA", "WEIGHTLESS", "TAPE GHOSTS",
+      for (const char *name : {"VELVET NEBULA", "WEIGHTLESS", "THICK HAZE",
                                "FROZEN DRONE"}) {
         presets.selectPreset(indexOfPreset(presets, name));
         expect(plainValue(processor.apvts, "ATTACK") >= 2.0f ||
@@ -2852,14 +2851,14 @@ public:
       expectEquals(groups.joinIntoString(","),
                    juce::String("PADS,KEYS & PLUCKS,BASS,LEADS,PULSE,ATMOSPHERE"));
 
-      // five presets in each group
+      // six presets in each group
       for (const auto &group : groups) {
         int count = 0;
 
         for (int i = 1; i < presets.getNumFactoryPresets(); ++i)
           count += presets.getGroup(i) == group;
 
-        expectEquals(count, 5, group);
+        expectEquals(count, 6, group);
       }
 
       // the sound designer's picks sit where their use says
@@ -2959,7 +2958,22 @@ public:
             {"MIX_SHAPE", "shape"},     {"SYNC", "sync"},
             {"VOICE_MODE", "mono"},     {"GLIDE", "glide"},
             {"DRIVE", "drive"},         {"FERMENT", "ferment"},
-            {"TAPE_MIX", "tape"},       {"WANDER", "wander"}};
+            {"TAPE_MIX", "tape"},       {"WANDER", "wander"},
+            {"SWAY", "sway"},           {"THICK", "thick"},
+            {"SUB", "sub"},             {"THICK_B", "thick"},
+            {"SUB_B", "sub"},           {"MASTER", "master trim"}};
+
+        // the mix mode, and a partial fader pulled away from the others
+        shown.addIfNotAlreadyThere(
+            "mix mode " + juce::String(juce::roundToInt(get("MIX_MODE"))));
+
+        if (get("OVERTONE") > 0.0f)
+          for (int i = 1; i <= 6; ++i)
+            if (get(("PARTIAL_" + juce::String(i)).toRawUTF8()) < 0.99f)
+              shown.addIfNotAlreadyThere("partial faders");
+
+        if (get("BEND_RANGE") > 2.5f)
+          shown.addIfNotAlreadyThere("bend range");
 
         for (const auto &[id, feature] : switches)
           if (get(id) != 0.0f)
@@ -2975,7 +2989,9 @@ public:
             "wave 0", "wave 1", "wave 2", "wave 3", "wave 4", "wave 5", "wave 6",
             "rate mode 0", "rate mode 1", "rate mode 2", "feel", "tide",
             "tide pitch", "spread", "random", "shape", "sync", "mono", "glide",
-            "drive", "ferment", "tape", "wander"})
+            "drive", "ferment", "tape", "wander", "sway", "thick", "sub",
+            "master trim", "mix mode 0", "mix mode 1", "mix mode 2",
+            "partial faders", "bend range"})
         expect(shown.contains(feature), juce::String("no preset shows ") + feature);
     }
 

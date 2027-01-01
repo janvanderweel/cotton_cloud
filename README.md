@@ -183,50 +183,62 @@ compact and its behaviour easy to predict.
 
 ## Presets
 
-The factory bank has 31 presets: INIT plus five in each of six groups, sorted
+The factory bank has 37 presets: INIT plus six in each of six groups, sorted
 by the part they play in a track. Every preset is built to be played as it is,
 and each one shows one feature of the engine clearly.
 
 | Group | Preset | Shows |
 |---|---|---|
-| Pads | Velvet Nebula | the A/B crossfade and TIDE |
-| | Wool Strings | LP12 strings, SPREAD and WANDER across a chord |
-| | Halo Choir | high-pass filter and noise air |
-| | Vowel Drift | band-pass formants moving with TIDE |
-| | Slow Open | a fast amp, a slow filter envelope: the brightness swells in, a little differently each note (WANDER on FILTER ENV) |
-| Keys & Plucks | Warm Keys | velocity response |
-| | Tonewheel | the partial faders as drawbars |
-| | Glass Bell | odd partials only |
-| | Wood Pluck | band-pass pluck |
-| | Pluck Sweep | the note holds while the filter envelope plucks |
-| Bass | Dusty Bass | overtones on a round bass |
-| | Acid Line | mono, glide, a filter envelope that snaps shut |
-| | Wobble Bass | shark-tooth wave, dotted-eighth LFO |
-| | Sync Growl | hard sync swept by TIDE PITCH |
-| | Cotton Sub | a clean sub |
-| Leads | Mini Lead | drive and glide |
-| | Sync Lead | hard sync |
-| | Reed Lead | pulse widths |
-| | Dream Lead | TIDE PITCH on a soft lead |
-| | Dub Lead | a quarter-note tape echo |
-| Pulse | Triplet Rain | triplet feel |
-| | Breathing Gate | a square-ish SHAPE as a gate |
-| | Sync Sweep | a tempo-synced sync sweep |
-| | Wah Guitar | velocity to the filter |
-| | Five Over Four | RATIO: five crossfades per bar against four beats |
-| Atmosphere | Tape Ghosts | FERMENT and tape |
-| | Attic Dust | free-Hz rate (TIME), notch filter |
-| | Weightless | RATIO rate, tape, a slow WANDER on cutoff and texture |
-| | Static Rain | a negative filter envelope |
-| | Frozen Drone | made for FREEZE: play a chord, freeze it, play over it |
+| PADS | Velvet Nebula | the A/B crossfade and TIDE |
+|  | Wool Strings | LP12 strings, SPREAD and WANDER across a chord |
+|  | Halo Choir | high-pass filter and noise air |
+|  | Vowel Drift | band-pass formants moving with TIDE |
+|  | Wide Sway | SWAY walking the layers across the stereo picture |
+|  | Thick Haze | THICK on both layers, for one note that sounds like many |
+| KEYS & PLUCKS | Warm Keys | velocity response |
+|  | Tonewheel | the partial faders used as drawbars |
+|  | Glass Bell | odd partials only |
+|  | Wood Pluck | band-pass pluck |
+|  | Pluck Sweep | the note holds while the filter envelope plucks |
+|  | Ring Bell | MIX MODE on RING, where the two layers multiply |
+| BASS | Dusty Bass | overtones on a round bass |
+|  | Acid Line | mono, glide, a filter envelope that snaps shut |
+|  | Wobble Bass | shark-tooth wave, dotted-eighth LFO |
+|  | Sync Growl | hard sync swept by TIDE PITCH |
+|  | Cotton Sub | SUB for weight under a clean bass |
+|  | FM Bass | MIX MODE on FM, layer A shaping layer B |
+| LEADS | Mini Lead | drive and glide |
+|  | Sync Lead | hard sync |
+|  | Reed Lead | pulse widths |
+|  | Dream Lead | TIDE PITCH on a soft lead |
+|  | Dub Lead | a quarter-note tape echo |
+|  | Bend Lead | a twelve-semitone pitch bend range |
+| PULSE | Triplet Rain | triplet feel |
+|  | Breathing Gate | a square-ish SHAPE as a gate |
+|  | Sync Sweep | a tempo-synced sync sweep |
+|  | Wah Guitar | velocity to the filter |
+|  | Five Over Four | RATIO: five crossfades per bar against four beats |
+|  | Metal Pulse | RING with a rhythmic crossfade |
+| ATMOSPHERE | Tape Ghosts | FERMENT and tape |
+|  | Attic Dust | free-Hz rate (TIME), notch filter |
+|  | Weightless | RATIO rate, tape, a slow WANDER on cutoff and texture |
+|  | Static Rain | a negative filter envelope |
+|  | Frozen Drone | made for FREEZE: play a chord, freeze it, play over it |
+|  | Bell Mist | FM aged through the tape |
 
 The tape is used where it is part of the sound (pads, atmospheres, the Dub
 Lead) and left off the basses and rhythmic presets. WANDER works the same way:
 most pads and atmospheres and the Dream Lead wander a little, the basses,
-plucks and rhythmic presets stay still. No preset loads frozen,
-because the loop is emptied on every preset change. Save and recall your own
-presets from the synth; user presets are stored in the user's application
-support folder.
+plucks and rhythmic presets stay still. No preset loads frozen, because the
+loop is emptied on every preset change. MASTER is set on many of them, which is
+what keeps one preset from jumping out against the next.
+
+Between them the presets use every waveform, every filter type, all three LFO
+rate modes, all three mix modes, and each of the engine's movers. A test checks
+that, so a feature cannot quietly end up with nothing to show it off.
+
+Save and recall your own presets from the synth; user presets are stored in the
+user's application support folder.
 
 ## Building and testing
 
