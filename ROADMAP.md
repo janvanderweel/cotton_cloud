@@ -151,19 +151,29 @@ the same columns.
 
 ## Phase 1 — Controls a player reaches for and does not find
 
-- [ ] **1.1 MASTER output level.** DRIVE is currently the only gain stage and it
-      changes tone, while tape MIX adds level on top, so presets cannot be
-      loudness-matched and the instrument cannot be trimmed. Add one control
-      after the tape, saved with the preset.
-      *Placement, decided with 0.6:* **in the header**, beside PRESETS and SAVE,
-      not in a column. The output column is full once FERMENT is back in it:
-      measured, fitting FERMENT + TIME, DRIVE + MASTER, the four tape knobs and
-      FREEZE with three captions needs about 518 px of height against the 464
-      available. A master level is an output trim rather than part of the voice,
-      so the header is where it belongs anyway.
-      *Files:* `Source/Parameters.cpp`, `Source/PluginProcessor.cpp`,
-      `Source/PluginEditor.cpp` (header layout), `Source/Hints.h`.
-      *Then:* pass over the bank and match perceived loudness.
+- [x] **1.1 MASTER output level.** DRIVE was the only gain stage and it changes
+      tone, while tape MIX adds level on top, so presets could not be
+      loudness-matched and the instrument could not be trimmed. MASTER is now
+      the last thing in the chain, after the tape, smoothed, and saved with the
+      preset so a loudness match travels with the patch.
+      *Placement:* the header, beside PRESETS. It is a trim on everything the
+      instrument makes rather than part of the voice, and the output column has
+      no room for it (measured: about 518 px of content against 464 available).
+      *Range:* symmetric, 12 dB either way, so unity sits centre-track and a
+      glance says whether a preset is trimmed up or down. An asymmetric
+      -24..+12 was tried first and put unity at two thirds of the track. The
+      bank spans about 14 dB quietest to loudest, so 12 either way is enough.
+      *Implementation note:* it is a `ModKnob`, so the attachment, the hint,
+      MIDI learn and the footer highlighting came for free; a horizontal slider
+      like GLIDE. The footer flow line gained a MASTER stage.
+      *Test coverage, and its limit:* the parameter exists, spans its range,
+      rests at unity and survives a preset round trip. `applyMaster` itself is
+      not unit-tested, because `PluginProcessor.cpp` is not in the test target
+      (it references the editor). If that stage ever needs real coverage, the
+      way in is to split the output stages out of the processor rather than to
+      add the editor to the test target.
+      *Still to do:* pass over the bank and match perceived loudness. Left for
+      phase 5, since the bank is rebuilt there anyway.
 
 - [ ] **1.2 Mod wheel and pitch bend range.** `SynthVoice::controllerMoved` is
       empty, so the wheel does nothing, and pitch bend is hard-wired to
